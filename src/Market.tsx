@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { Coin, Point } from "./lib/data";
 import { useVault } from "./lib/data";
-import { GMGN_HOME, IS_CONFIGURED } from "./lib/contracts";
+import { GMGN_HOME } from "./lib/contracts";
 import { ageLabel, fmtEth, fmtPrice, hms, imageSrc, shortUsd, toNum } from "./lib/format";
 
 export type { Coin } from "./lib/data";
@@ -165,21 +165,6 @@ export function Graph({
   );
 }
 
-export function SetupBanner() {
-  if (IS_CONFIGURED) return null;
-  return (
-    <div className="panel stack mb-7" role="status">
-      <h2 className="accent">Mainnet contracts pending deployment</h2>
-      <p>
-        The PPP contracts are not configured for this site yet. After running <code>DeployMainnet.s.sol</code> on Robinhood
-        Chain Mainnet (4663), set <code>VITE_PPP_FACTORY_ADDRESS</code>, <code>VITE_PPP_HOOK_ADDRESS</code> and{" "}
-        <code>VITE_PPP_FEE_VAULT_ADDRESS</code> in <code>.env</code> at the repository root and rebuild. Until then, live data is empty
-        and all transactions are disabled.
-      </p>
-    </div>
-  );
-}
-
 export function Home({
   rules,
   coins,
@@ -222,7 +207,6 @@ export function Home({
     );
   return (
     <>
-      <SetupBanner />
       <section className="hero">
         <div className="heroArt" />
         <div className="relative">
@@ -236,7 +220,7 @@ export function Home({
           </div>
           <div className="amount">
             {pot !== undefined ? fmtEth(pot, 4) + " ETH" : "— ETH"}{" "}
-            <span>{pot !== undefined && ethUsd ? "≈ $" + fmt(toNum(pot) * ethUsd) : IS_CONFIGURED ? "" : "Pending deployment"}</span>
+            <span>{pot !== undefined && ethUsd ? "≈ $" + fmt(toNum(pot) * ethUsd) : ""}</span>
           </div>
           <p>Every 24 hours, one hand-picked community coin gets bought and burned.</p>
           <div className="flex gap-3 mt-7">
@@ -340,17 +324,15 @@ export function Home({
       </div>
       {!shown.length && (
         <div className="panel text-center">
-          {!IS_CONFIGURED
-            ? "No coins yet — mainnet contracts pending deployment."
-            : loading
-              ? "Loading coins from Robinhood Chain…"
-              : error
-                ? "Could not load coins: " + error
-                : q
-                  ? "No matching coins."
-                  : sort === "Watchlist"
-                    ? "Star a coin to add it to your watchlist."
-                    : "No coins launched yet. Be the first to launch one."}
+          {loading
+            ? "Loading coins from Robinhood Chain…"
+            : error
+              ? "Could not load coins: " + error
+              : q
+                ? "No matching coins."
+                : sort === "Watchlist"
+                  ? "Star a coin to add it to your watchlist."
+                  : "No coins launched yet. Be the first to launch one."}
           <button
             className="accent mx-auto mt-4 flex"
             onClick={() => {

@@ -22,7 +22,7 @@ export const PPP_TOKEN_ADDRESS = envAddress(env.VITE_PPP_TOKEN_ADDRESS as string
 export const RPC_URL =
   (env.VITE_ROBINHOOD_RPC_URL as string | undefined)?.trim() || "https://rpc.mainnet.chain.robinhood.com";
 
-/** True once the core PPP contracts are configured. Before that the UI shows a "pending deployment" state. */
+/** True once the core PPP contracts are configured. Before that, live data stays empty and transactions stay disabled. */
 export const IS_CONFIGURED = Boolean(FACTORY_ADDRESS && HOOK_ADDRESS && FEE_VAULT_ADDRESS);
 
 // Verified Robinhood Chain Mainnet (4663) infrastructure

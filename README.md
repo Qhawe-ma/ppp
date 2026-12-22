@@ -229,7 +229,7 @@ npm run build    # production build -> dist (single-file index.html + public ima
 npx vite preview # serve the production build locally
 `@
 
-Vite reads `.env` at build time, so rebuild after changing addresses. If the addresses are empty, the site still loads. It shows a clear **"Mainnet contracts pending deployment"** banner, shows no fake coins, and disables every transaction button. It never pretends a transaction succeeded.
+Vite reads `.env` at build time, so rebuild after changing addresses. If the addresses are empty, the site still loads with empty live data and disabled transaction buttons. It never pretends a transaction succeeded.
 
 **Vercel / Netlify / Cloudflare Pages:** leave **Root Directory** at the repository root so the host auto-detects Vite. Build command `npm run build`, output directory `dist`, add the `VITE_PPP_*` variables under **Environment Variables**, and deploy. These values are public addresses, not secrets.
 
@@ -272,7 +272,7 @@ Also check that:
 
 - The `PPPHook` address ends in `8acc`.
 - All three contracts are verified on Blockscout.
-- The website no longer shows the "Mainnet contracts pending deployment" banner once the `VITE_PPP_*` addresses are set and the site is rebuilt.
+- The website shows live coins and enables transactions once the `VITE_PPP_*` addresses are set and the site is rebuilt.
 
 ---
 

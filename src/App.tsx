@@ -11,7 +11,7 @@ import {
   useWalletClient,
 } from "wagmi";
 import { formatUnits, isAddress, parseEventLogs, type Address, type Hex } from "viem";
-import { Home, Avatar, Graph, Change, Countdown, Tabs, SetupBanner, fmt, type Coin } from "./Market";
+import { Home, Avatar, Graph, Change, Countdown, Tabs, fmt, type Coin } from "./Market";
 import { useCoins, useLaunchFee, useSellStatus, useVault } from "./lib/data";
 import {
   FACTORY_ADDRESS,
@@ -297,17 +297,15 @@ function Token({
   }
 
   const taxPct = c.taxMode === 0 ? 0 : c.creatorTaxBps / 100;
-  const actionLabel = !IS_CONFIGURED
-    ? "Contracts pending deployment"
-    : !isConnected
-      ? "Connect wallet"
-      : tx0.wrongChain
-        ? "Switch to Robinhood Chain"
-        : !buy && approveStep === "token"
-          ? "Approve " + c.symbol
-          : !buy && approveStep === "permit2"
-            ? "Approve router (Permit2)"
-            : side + " " + c.symbol;
+  const actionLabel = !isConnected
+    ? "Connect wallet"
+    : tx0.wrongChain
+      ? "Switch to Robinhood Chain"
+      : !buy && approveStep === "token"
+        ? "Approve " + c.symbol
+        : !buy && approveStep === "permit2"
+          ? "Approve router (Permit2)"
+          : side + " " + c.symbol;
   const disabled =
     tx.status === "pending" ||
     (isConnected && IS_CONFIGURED && (!amountIn || !!error) && !(isConnected && !buy && approveStep !== "swap" && !!amountIn && !error)) ||
@@ -414,7 +412,6 @@ function Token({
             </Stat>
             {quoteErr && <p className="text-orange-400">{quoteErr}</p>}
             {error && <p className="text-orange-400">{error}</p>}
-            {!IS_CONFIGURED && <small>Mainnet contracts pending deployment — trading is disabled.</small>}
             <button className="btn primary" disabled={disabled} onClick={submit}>
               {tx.status === "pending" ? "Waiting…" : actionLabel}
             </button>
@@ -562,7 +559,6 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
       <p className="mt-2 mb-7">
         One billion tokens. $4,500 starting market cap. Permanently locked liquidity.
       </p>
-      <SetupBanner />
       <form className="columns" onSubmit={submit}>
         <section className="stack panel">
           <h2>Token details</h2>
@@ -728,15 +724,13 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
               onClick={isConnected ? undefined : connect}
               disabled={tx.status === "pending" || (isConnected && !IS_CONFIGURED)}
             >
-              {!IS_CONFIGURED && isConnected
-                ? "Contracts pending deployment"
-                : !isConnected
-                  ? "Connect wallet"
-                  : tx0.wrongChain
-                    ? "Switch to Robinhood Chain"
-                    : tx.status === "pending"
-                      ? "Waiting…"
-                      : "Launch coin"}
+              {!isConnected
+                ? "Connect wallet"
+                : tx0.wrongChain
+                  ? "Switch to Robinhood Chain"
+                  : tx.status === "pending"
+                    ? "Waiting…"
+                    : "Launch coin"}
             </button>
             <TxLine tx={tx} />
             {launched && (
@@ -872,7 +866,6 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
     );
   return (
     <div className="stack">
-      <SetupBanner />
       <div className="between flex-wrap">
         <h1>Wallet profile</h1>
         <AddressChip value={user} />
@@ -911,7 +904,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
             disabled={!IS_CONFIGURED || !claimable || claimable === 0n || tx.status === "pending"}
             onClick={claim}
           >
-            {!IS_CONFIGURED ? "Contracts pending deployment" : tx.status === "pending" ? "Waiting…" : "Claim creator fees"}
+            {tx.status === "pending" ? "Waiting…" : "Claim creator fees"}
           </button>
           <TxLine tx={tx} />
         </section>
@@ -970,11 +963,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
           </table>
           {!(hold ? held : launched).length && (
             <p className="mt-4">
-              {!IS_CONFIGURED
-                ? "Mainnet contracts pending deployment."
-                : hold
-                  ? "You don’t hold any PPP coins yet."
-                  : "You haven’t launched any PPP coins yet."}
+              {hold ? "You don’t hold any PPP coins yet." : "You haven’t launched any PPP coins yet."}
             </p>
           )}
         </div>
@@ -1125,15 +1114,12 @@ export default function App() {
           ) : (
             <>
               {back}
-              <SetupBanner />
               <div className="panel">
-                {!IS_CONFIGURED
-                  ? "Mainnet contracts pending deployment."
-                  : isLoading
-                    ? "Loading coin from Robinhood Chain…"
-                    : !isAddress(key || "")
-                      ? "Invalid token address."
-                      : "This address is not a PPP-launched coin."}
+                {isLoading
+                  ? "Loading coin from Robinhood Chain…"
+                  : !isAddress(key || "")
+                    ? "Invalid token address."
+                    : "This address is not a PPP-launched coin."}
               </div>
             </>
           )
@@ -1154,8 +1140,7 @@ export default function App() {
       <footer className="wrap between flex-wrap">
         <span>PPP · Player Pump Player &nbsp; / &nbsp; Robinhood Chain · 4663 · ETH · Uniswap v4</span>
         <span>
-          {IS_CONFIGURED ? "Live on-chain data." : "Mainnet contracts pending deployment."} Locked LP doesn’t prevent
-          losses.
+          {IS_CONFIGURED ? "Live on-chain data. " : ""}Locked LP doesn’t prevent losses.
         </span>
         <button onClick={rules}>How PPP works ↗</button>
       </footer>
