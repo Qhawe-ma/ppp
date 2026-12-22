@@ -1343,19 +1343,60 @@ export default function App() {
         )}
       </main>
       <footer className="siteFooter">
-        <div className="wrap footerInner">
-          <div className="footerBrand">
-            <img src="/ppp-logo.png" alt="" width={22} height={22} />
-            <div>
+        <div className="wrap footerGrid">
+          <div className="footerBrandCol">
+            <a href="#explore" className="footerBrand">
+              <img src="/ppp-logo.png" alt="" width={28} height={28} />
               <b>PPP</b>
-              <small>Player Pump Player</small>
+            </a>
+            <p>
+              Player Pump Player — anti-dump memecoin launchpad on Robinhood Chain Mainnet (4663). Direct to Uniswap v4
+              with permanently locked LP.
+            </p>
+            <div className="footerPills">
+              <span>Chain 4663</span>
+              <span>Uniswap v4</span>
+              <span>10% / 200k Daily Cap</span>
             </div>
           </div>
-          <p>Robinhood Chain · 4663 · ETH · Uniswap v4</p>
-          <p>{IS_CONFIGURED ? "Live on-chain data. " : ""}Locked LP doesn’t prevent losses.</p>
-          <a href="#how">
-            How PPP works <ArrowUpRight size={13} />
-          </a>
+          <div className="footerCol">
+            <h2>Launchpad</h2>
+            <a href="#explore">Explore</a>
+            <a href="#launch">Launch a coin</a>
+            <a href="#how">How it works</a>
+            <a href="#fees">Creator fees</a>
+          </div>
+          <div className="footerCol">
+            <h2>On-chain infrastructure</h2>
+            <a href="https://robinhoodchain.blockscout.com" target="_blank" rel="noreferrer">
+              Blockscout Explorer <ArrowUpRight size={13} />
+            </a>
+            <a
+              href="https://robinhoodchain.blockscout.com/address/0x8366a39CC670B4001A1121B8F6A443A643e40951"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Uniswap v4 PoolManager <ArrowUpRight size={13} />
+            </a>
+            <a
+              href="https://robinhoodchain.blockscout.com/address/0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Chainlink ETH/USD Feed <ArrowUpRight size={13} />
+            </a>
+          </div>
+          <div className="footerCol">
+            <h2>Mechanics at a glance</h2>
+            <p>1B fixed supply · ownerless</p>
+            <p>$4,500 start mcap · no curve</p>
+            <p>100% locked single-sided LP</p>
+            <p>1% swap fee · 50 / 30 / 20 split</p>
+          </div>
+        </div>
+        <div className="wrap footerBar">
+          <span>© 2026 PPP · Player Pump Player</span>
+          <span>100% on-chain · Robinhood Chain Mainnet</span>
         </div>
       </footer>
       <HeaderNav className="tabBar" active={active} items={mobileNavItems} icons />

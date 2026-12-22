@@ -264,6 +264,7 @@ header {
 }
 main {
   padding-top: 32px;
+  padding-bottom: 64px;
   flex: 1 1 auto;
 }
 .hero {
@@ -302,11 +303,45 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  margin-top: 22px;
+  margin-top: 28px;
+  margin-bottom: 8px;
   padding: 18px 20px;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: #0d0f0e;
+}
+.emptyState {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 8px 0 28px;
+  padding: 42px 24px;
+  text-align: center;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #ffffff;
+}
+.emptyIcon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #3b403e;
+  background: #f7f8f6;
+}
+.emptyState h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.emptyState p {
+  margin: 0;
+  max-width: 36ch;
+  color: #5c6360;
+}
+.emptyState .btn {
+  margin-top: 8px;
 }
 .pumpBonusCopy {
   margin: 8px 0 0;
@@ -679,16 +714,56 @@ main {
 .siteFooter {
   margin-top: auto;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
-  padding: 22px 0 32px;
-  font-size: 12px;
+  padding: 36px 0 0;
+  font-size: 13px;
   color: #8b9188;
 }
-.footerInner {
+.footerGrid {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 1.2fr 1fr;
+  gap: 28px 24px;
+  padding-bottom: 28px;
+}
+.footerBrandCol,
+.footerCol {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.footerBrandCol p,
+.footerCol p {
+  margin: 0;
+  max-width: 34ch;
+  line-height: 1.55;
+}
+.footerCol h2 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+.footerCol a {
+  width: max-content;
+  justify-content: flex-start;
+}
+.footerPills {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
   flex-wrap: wrap;
+  gap: 6px;
+}
+.footerPills span {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+}
+.footerBar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0 28px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
 }
 .footerBrand {
   display: flex;
@@ -1336,14 +1411,21 @@ dialog::backdrop {
   }
   main {
     padding-top: 14px;
+    padding-bottom: 28px;
   }
   .siteFooter {
-    padding: 18px 0 calc(96px + env(safe-area-inset-bottom));
+    padding: 28px 0 0;
   }
-  .footerInner {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
+  .footerGrid {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .footerBar {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .emptyState {
+    margin-bottom: 22px;
+    padding: 32px 18px;
   }
   .hero {
     grid-template-columns: 1fr;
@@ -1916,20 +1998,31 @@ header {
 /* Footer */
 .siteFooter {
   border-top: 1px solid rgba(10, 14, 12, 0.08);
+  background: rgba(255, 255, 255, 0.55);
   color: var(--muted);
 }
 .footerBrand img {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   padding: 4px;
 }
-.footerBrand b {
+.footerBrand b,
+.footerCol h2 {
   color: var(--ink);
 }
-.footerBrand small,
-.siteFooter p {
+.footerBrandCol p,
+.footerCol p,
+.footerBar {
   color: var(--muted);
+}
+.footerPills span {
+  border-color: rgba(10, 14, 12, 0.08);
+  background: #ffffff;
+  color: var(--ink-2);
+}
+.footerBar {
+  border-top-color: rgba(10, 14, 12, 0.08);
 }
 .siteFooter a,
 .siteFooter button {
@@ -1938,6 +2031,22 @@ header {
 .siteFooter a:hover,
 .siteFooter button:hover {
   color: var(--accent-ink);
+}
+.emptyState {
+  border-color: rgba(10, 14, 12, 0.08);
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(10, 14, 12, 0.035);
+}
+.emptyIcon {
+  border-color: rgba(10, 14, 12, 0.08);
+  color: var(--ink-2);
+  background: var(--surface);
+}
+.emptyState h2 {
+  color: var(--ink);
+}
+.emptyState p {
+  color: var(--muted);
 }
 
 /* How it works */

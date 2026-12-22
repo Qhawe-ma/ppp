@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   CircleHelp,
   ChevronRight,
+  Coins,
 } from "lucide-react";
 import type { Coin, Point } from "./lib/data";
 import { useVault } from "./lib/data";
@@ -215,12 +216,18 @@ export function Home({
     <>
       <section className="hero">
         <div className="heroCopy">
-          <p className="pumpEyebrow">Player Pump Player</p>
-          <h1 className="heroHeadline">No PvP. No rugs. We pump together.</h1>
-          <p className="heroLead">
-            Fair memecoin launches on Robinhood Chain. Direct to Uniswap v4 with permanently locked liquidity and an
-            on-chain 10% daily sell cap.
-          </p>
+          <p className="pumpEyebrow">24h Community Pump</p>
+          <div className="amount">
+            <b>{pot !== undefined ? fmtEth(pot, 4) : "—"}</b>
+            <em>ETH</em>
+            {pot !== undefined && ethUsd ? <span>≈ ${fmt(toNum(pot) * ethUsd)}</span> : null}
+          </div>
+          <p className="pumpPotNote">{pot !== undefined ? "24h pot" : "24h pot · Live on first swap"}</p>
+          <button className="timer" onClick={rules} title="Time until next community pump">
+            <Clock3 size={14} />
+            {nextPump ? <Countdown to={nextPump} /> : <time>—</time>}
+          </button>
+          <p className="heroLead">One community coin is bought and burned every 24 hours.</p>
           <div className="heroActions">
             <a className="btn primary" href="#launch">
               <Plus size={18} />
@@ -231,7 +238,7 @@ export function Home({
               How it works
             </a>
           </div>
-          <p className="pumpMetaLine">1B supply · $4,500 start mcap · 100% locked LP · 10% / 200k daily sell cap</p>
+          <p className="pumpMetaLine">20% swap fees · Hand-picked daily · Buy & burn</p>
         </div>
         <PumpCoins />
       </section>
@@ -320,49 +327,50 @@ export function Home({
         })}
       </div>
       {!shown.length && (
-        <div className="panel text-center">
-          {loading
-            ? "Loading coins from Robinhood Chain…"
-            : error
-              ? "Could not load coins: " + error
-              : q
-                ? "No matching coins."
-                : sort === "Watchlist"
-                  ? "Star a coin to add it to your watchlist."
-                  : "No coins launched yet. Be the first to launch one."}
-          <button
-            className="accent mx-auto mt-4 flex"
-            onClick={() => {
-              search("");
-              sortBy("Trending");
-            }}
-          >
-            View trending <ChevronRight size={18} />
-          </button>
-        </div>
-      )}
-      <section className="pumpBonus">
-        <div>
-          <p className="pumpEyebrow">Bonus feature · 24h Community Pump</p>
-          <p className="pumpBonusCopy">
-            20% of protocol swap fees go into a daily pot, hand-picked for the strongest organic community.
+        <div className="emptyState">
+          <span className="emptyIcon" aria-hidden="true">
+            <Coins size={22} strokeWidth={1.7} />
+          </span>
+          <h2>
+            {loading
+              ? "Loading coins"
+              : error
+                ? "Could not load coins"
+                : q
+                  ? "No matching coins"
+                  : sort === "Watchlist"
+                    ? "Watchlist is empty"
+                    : "No coins launched yet"}
+          </h2>
+          <p>
+            {loading
+              ? "Reading live launches from Robinhood Chain."
+              : error
+                ? error
+                : q
+                  ? "Try a different name, ticker, or address."
+                  : sort === "Watchlist"
+                    ? "Star a coin to keep it on your watchlist."
+                    : "Be the first to launch a fair coin on Robinhood Chain."}
           </p>
-        </div>
-        <div className="pumpBonusPot">
-          <div className="amount">
-            <b>{pot !== undefined ? fmtEth(pot, 4) : "—"}</b>
-            <em>ETH</em>
-            {pot !== undefined && ethUsd ? <span>≈ ${fmt(toNum(pot) * ethUsd)}</span> : null}
-          </div>
-          <p className="pumpPotNote">{pot !== undefined ? "24h pot" : "24h pot · Live on first swap"}</p>
-          {nextPump ? (
-            <button className="timer" onClick={rules} title="Time until next community pump">
-              <Clock3 size={14} />
-              <Countdown to={nextPump} />
+          {!loading && !error && !q && sort !== "Watchlist" ? (
+            <a className="btn primary" href="#launch">
+              <Plus size={16} />
+              Launch the first coin
+            </a>
+          ) : !loading && (q || sort === "Watchlist") ? (
+            <button
+              className="btn"
+              onClick={() => {
+                search("");
+                sortBy("Trending");
+              }}
+            >
+              View trending <ChevronRight size={16} />
             </button>
           ) : null}
         </div>
-      </section>
+      )}
     </>
   );
 }
