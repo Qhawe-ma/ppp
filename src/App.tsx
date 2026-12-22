@@ -417,7 +417,7 @@ function Token({
             <Tabs items={["Price", "Market cap"]} value={mode} on={setMode} />
           </div>
           <Graph c={c} period={period} market={market} />
-          {!c.history.length && <small>No trades in the last 24h — chart shows the current pool price.</small>}
+          {!c.history.length && <small>No trades in the last 24 hours. The chart shows the current price.</small>}
           <Tabs items={["15M", "1H", "4H", "1D", "ALL"]} value={period} on={frame} />
           <hr />
           <Stat title="Market cap">{shortUsd(c.mcapUsd)}</Stat>
@@ -430,7 +430,7 @@ function Token({
           </Stat>
           <Stat title="Launched">{ageLabel(c.launchedAt) || "—"}</Stat>
           <p className="flex items-center gap-2">
-            <LockKeyhole size={16} /> Locked LP · Uniswap v4 · Ownerless
+            <LockKeyhole size={16} /> Locked pool. No owner.
           </p>
         </div>
         <div className="stack">
@@ -475,11 +475,11 @@ function Token({
                 )}
               </small>
             )}
-            <Stat title="Estimated output (Uniswap Quoter)">{outLabel(quote)}</Stat>
+            <Stat title="You get">{outLabel(quote)}</Stat>
             <small>Slippage tolerance</small>
             <Tabs items={["1%", "3%", "5%", "10%"]} value={slip} on={tolerance} />
             <Stat title="Minimum output">{outLabel(minOut)}</Stat>
-            <Stat title="Swap fee incl. tax">
+            <Stat title="Fee">
               {c.taxMode === 2 ? "1% ETH + " + taxPct + "% token burn" : fmt(1 + taxPct) + "%"}
             </Stat>
             {quoteErr && <p className="text-orange-400">{quoteErr}</p>}
@@ -490,39 +490,39 @@ function Token({
             <TxLine tx={tx} />
           </section>
           <section className="panel stack">
-            <h2>Your daily sell gauge</h2>
+            <h2>Daily sell limit</h2>
             {!isConnected ? (
               <>
-                <p>Connect your wallet to see your live daily sell limit from the token contract.</p>
+                <p>Connect your wallet to see how much you can sell today.</p>
                 <button className="btn" onClick={connect}>
                   Connect wallet
                 </button>
               </>
             ) : !st ? (
-              <p>{sell.error ? "Could not read sell status." : "Loading from contract…"}</p>
+              <p>{sell.error ? "Could not read your sell limit." : "Loading your sell limit…"}</p>
             ) : (
               <>
-                <Stat title="Sold in this window">
+                <Stat title="Sold today">
                   {fmtTok(st.soldInWindow)} / {fmtTok(st.windowCap)}
                 </Stat>
                 <progress value={Number(st.soldInWindow)} max={Number(st.windowCap) || 1} />
                 <Stat title="Total balance">
                   {fmtTok(st.totalBalance)} {c.symbol}
                 </Stat>
-                <Stat title="Eligible to sell">{fmtTok(st.eligibleBal)}</Stat>
-                <Stat title="Locked · 48h transfer-in">{fmtTok(st.lockedBal)}</Stat>
+                <Stat title="Can sell">{fmtTok(st.eligibleBal)}</Stat>
+                <Stat title="Waiting 48h">{fmtTok(st.lockedBal)}</Stat>
                 <Stat title="Remaining today">
                   <span className="accent">{fmtTok(st.remainingToday)}</span>
                 </Stat>
-                <Stat title="Window resets in">{resetAt ? <Countdown to={resetAt} /> : "Not started"}</Stat>
+                <Stat title="Resets in">{resetAt ? <Countdown to={resetAt} /> : "Not started"}</Stat>
                 {st.dustExitAvailable && (
-                  <small className="accent">Dust exit available: total balance ≤ 100 tokens, you can sell 100% now.</small>
+                  <small className="accent">You hold 100 tokens or less, so you can sell all of it now.</small>
                 )}
               </>
             )}
-            <small>Limit per rolling 24h: min(10% of eligible balance, 200,000 tokens).</small>
+            <small>You can sell up to 10% of your balance per day, max 200,000 tokens.</small>
             <a className="muted" href="#how">
-              How daily limits work <ArrowUpRight size={13} />
+              How the sell cap works <ArrowUpRight size={13} />
             </a>
           </section>
         </div>
@@ -668,13 +668,13 @@ function Launch({ connect }: { connect: () => void }) {
       {back}
       <p className="howEyebrow">Launch</p>
       <h1>Launch a coin</h1>
-      <p className="howLead">One billion tokens. $4,500 starting market cap. Permanently locked liquidity.</p>
+      <p className="howLead">1 billion tokens. Starts at $4,500. Liquidity stays locked.</p>
       <form className="launchLayout" onSubmit={submit}>
         <div className="launchMain">
           <section className="launchCard">
             <div className="launchCardHead">
               <span>1</span>
-              <h2>Token identity</h2>
+              <h2>Coin</h2>
             </div>
             <div className="launchIdentity">
               <button
@@ -730,7 +730,7 @@ function Launch({ connect }: { connect: () => void }) {
                 value={description}
                 maxLength={180}
                 rows={3}
-                placeholder="A short line for the Explore card."
+                placeholder="One line for the card."
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
@@ -739,7 +739,7 @@ function Launch({ connect }: { connect: () => void }) {
               <input
                 type="url"
                 pattern="https?://.+"
-                placeholder="https://… hosted artwork"
+                placeholder="https:// image link"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
               />
@@ -770,12 +770,12 @@ function Launch({ connect }: { connect: () => void }) {
           <section className="launchCard">
             <div className="launchCardHead">
               <span>2</span>
-              <h2>Economics and dev buy</h2>
+              <h2>Tax and dev buy</h2>
             </div>
             <div className="between">
               <div>
-                <h3>Creator swap tax</h3>
-                <small>Immutable · optional · max 3%</small>
+                <h3>Creator tax</h3>
+                <small>0% to 3%, locked forever at launch</small>
               </div>
               <b className="accent">{totalSwapFee}% total fee</b>
             </div>
@@ -805,7 +805,7 @@ function Launch({ connect }: { connect: () => void }) {
             )}
             <div className="between launchSplit">
               <div>
-                <h3>Atomic dev buy</h3>
+                <h3>Dev buy</h3>
                 <small>Optional</small>
               </div>
               <label className="flex items-center gap-2">
@@ -840,23 +840,19 @@ function Launch({ connect }: { connect: () => void }) {
                   ))}
                 </div>
                 <small>
-                  ≈ {fmt(Math.round(fraction * 1e9))} tokens · {(100 * fraction).toFixed(2)}% of supply, estimate before
-                  price impact
+                  About {fmt(Math.round(fraction * 1e9))} tokens, {(100 * fraction).toFixed(2)}% of supply. Rough estimate.
                 </small>
-                <small>Dev buy slippage tolerance</small>
+                <small>Slippage</small>
                 <Tabs items={["1%", "3%", "5%", "10%"]} value={slip} on={setSlip} />
               </>
             )}
-            <p className="launchNote">
-              Zero free dev tokens. You buy with your own ETH in the launch transaction, under the same rolling 24h sell
-              cap of min(10%, 200,000 tokens).
-            </p>
+            <p className="launchNote">Buy in on the first block. No free dev supply. Same daily sell cap as everyone else.</p>
           </section>
         </div>
 
         <aside className="launchAside">
           <section className="launchCard launchPreview">
-            <small>Explore card preview</small>
+            <small>Explore preview</small>
             <article className="coin previewCoin">
               <div className="identity">
                 <Avatar
@@ -872,7 +868,7 @@ function Launch({ connect }: { connect: () => void }) {
                   <small>${t || "TICKER"}</small>
                 </div>
               </div>
-              <p>{description || "Description appears here as you type."}</p>
+              <p>{description || "Your line shows up here."}</p>
               {(twitter || telegram || website) && (
                 <small>
                   {[twitter && "X", telegram && "Telegram", website && "Website"].filter(Boolean).join(" · ")}
@@ -882,13 +878,13 @@ function Launch({ connect }: { connect: () => void }) {
           </section>
           <section className="launchCard">
             <h2>Launch summary</h2>
-            <Stat title="Network">Robinhood Chain · 4663</Stat>
-            <Stat title="Pool">Uniswap v4 · Direct</Stat>
-            <Stat title="Supply">1B fixed · Ownerless</Stat>
-            <Stat title="Starting market cap">$4,500 · 100% locked LP</Stat>
-            <Stat title="Launch fee">{feeEth ? "$3 · " + feeEth.toFixed(6) + " ETH" : "$3 in ETH via Chainlink"}</Stat>
+            <Stat title="Network">Robinhood Chain</Stat>
+            <Stat title="Pool">Uniswap v4</Stat>
+            <Stat title="Supply">1B, no owner</Stat>
+            <Stat title="Starting market cap">$4,500, liquidity locked</Stat>
+            <Stat title="Launch fee">{feeEth ? "$3 (" + feeEth.toFixed(6) + " ETH)" : "$3 in ETH"}</Stat>
             <Stat title="Creator tax">{creatorTax}%</Stat>
-            <Stat title="Optional dev buy">{devEth} ETH</Stat>
+            <Stat title="Dev buy">{devEth} ETH</Stat>
             <Stat title="Total due">{(devEth + feeEth).toFixed(6)} ETH</Stat>
             <button
               className="btn primary"
@@ -911,7 +907,7 @@ function Launch({ connect }: { connect: () => void }) {
               </a>
             )}
             <a className="muted" href="#how">
-              Review PPP rules <ArrowUpRight size={13} />
+              How it works <ArrowUpRight size={13} />
             </a>
           </section>
         </aside>
@@ -1025,7 +1021,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
     return (
       <section className="panel stack max-w-xl mx-auto my-16 text-center">
         <h1>{fees ? tab : "Wallet profile"}</h1>
-        <p>Connect your wallet to view balances and creator fees.</p>
+        <p>Connect your wallet to see balances and creator fees.</p>
         <button className="btn primary" onClick={connect}>
           Connect wallet
         </button>
@@ -1063,9 +1059,9 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
       {fees ? (
         <section className="panel stack">
           <h2>Creator fees</h2>
-          <small>Claimable in PPPFeeVault (creatorBalances)</small>
+          <small>ETH ready to claim</small>
           <h1 className="accent">{claimable !== undefined ? fmtEth(claimable, 6) : "—"} ETH</h1>
-          <p>Creator tax collected in ETH from coins you launched with the “Creator ETH” destination.</p>
+          <p>Tax from coins you launched, paid in ETH.</p>
           <button
             className="btn primary justify-self-start"
             disabled={!IS_CONFIGURED || !claimable || claimable === 0n || tx.status === "pending"}
@@ -1146,53 +1142,48 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
   const winnerCoin = winner ? coins.find((c) => c.address.toLowerCase() === winner.toLowerCase()) : undefined;
   return (
     <div className="howPage">
-      <p className="howEyebrow">How PPP works</p>
-      <h1>No PvP. No rugs. We pump together.</h1>
+      <p className="howEyebrow">How it works</p>
+      <h1>Player Pump Player.</h1>
       <p className="howLead">
-        PPP is a fair memecoin launchpad on Robinhood Chain Mainnet (4663). Every coin launches straight into Uniswap v4
-        with permanently locked liquidity and on-chain anti-dump protection.
+        Launch fair memecoins on Robinhood Chain. Liquidity locks forever, and no one can dump the chart in one clip.
       </p>
 
       <section className="howCard">
-        <h2>Anti-dump protection</h2>
+        <h2>Anti-dump sell cap</h2>
         <p>
-          Each wallet can sell at most the lesser of 10% of its eligible balance or 200,000 tokens per rolling 24 hours.
-          Wallet-to-wallet transfers are never blocked, so trading terminals keep working.
+          Holders can sell up to 10% of their eligible balance per 24 hours, capped at 200,000 tokens.
         </p>
         <ul>
-          <li>Wallets holding 100 tokens or fewer can exit their entire eligible balance.</li>
-          <li>Tokens received by transfer unlock for selling after 48 hours.</li>
-          <li>Unused sell allowance does not roll over into the next window.</li>
+          <li>Small balances, 100 tokens or less, can exit anytime.</li>
+          <li>Tokens transferred in wait 48 hours before selling.</li>
+          <li>Wallet-to-wallet transfers are always open.</li>
         </ul>
       </section>
 
       <section className="howCard">
-        <h2>Direct launch on Robinhood Chain</h2>
+        <h2>Fair launch on Uniswap v4</h2>
         <p>
-          Every coin launches on Robinhood Chain Mainnet (4663) into a Uniswap v4 pool. Supply is fixed at 1 billion
-          tokens. The coin is ownerless, starts at a $4,500 market cap, and has no bonding curve.
+          Every coin launches with 1B fixed supply, no owner, and a $4,500 starting market cap, straight into a locked Uniswap v4 pool. No bonding curve.
         </p>
         <ul>
-          <li>100% of supply is placed as permanently locked single-sided LP.</li>
-          <li>The launch fee is $3 in ETH, quoted live from Chainlink ETH/USD.</li>
-          <li>Creators may add an immutable 0–3% tax. The maximum total swap fee is 4%.</li>
-          <li>Creators receive no free tokens. An optional Atomic Dev Buy can buy in the same launch transaction.</li>
+          <li>Launch costs $3 in ETH.</li>
+          <li>Creators can set a 0% to 3% swap tax.</li>
+          <li>Creators can buy in at launch. No free dev tokens.</li>
         </ul>
       </section>
 
       <section className="howCard">
-        <h2>Fee split and daily bonus</h2>
+        <h2>1% swap fee and daily pump</h2>
         <p>
-          Every swap pays a fixed 1% launchpad fee in ETH. PPPFeeVault splits that 1%: 50% Protocol Treasury, 30% $PPP Buy
-          &amp; Burn, and 20% to the 24h Community Pump bonus pot.
+          Every swap takes a 1% launchpad fee. 50% goes to treasury, 30% buys and burns $PPP, and 20% funds the 24h Community Pump pot.
         </p>
         <ul>
-          <li>The team hand-picks the strongest organic community once a day. The pick is not random.</li>
-          <li>This daily bonus is a cherry on top for strong communities, not the launchpad motto.</li>
-          <li>Only the treasury can trigger the pump or the $PPP buy and burn. Neither pot can be withdrawn as ETH.</li>
+          <li>The team hand-picks one coin each day.</li>
+          <li>The pump buys that coin and burns it.</li>
+          <li>The pot cannot be pulled out as ETH.</li>
         </ul>
         <div className="howStats">
-          <Stat title="Pump pot now">{v ? fmtEth(v.dailyPumpPot, 4) + " ETH" : "—"}</Stat>
+          <Stat title="Pump pot">{v ? fmtEth(v.dailyPumpPot, 4) + " ETH" : "—"}</Stat>
           <Stat title="Last winner">
             {winner ? (
               <>
@@ -1202,7 +1193,7 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
               "None yet"
             )}
           </Stat>
-          <Stat title="$PPP buy & burn pot">{v ? fmtEth(v.pppBuyBurnPot, 4) + " ETH" : "—"}</Stat>
+          <Stat title="$PPP burn pot">{v ? fmtEth(v.pppBuyBurnPot, 4) + " ETH" : "—"}</Stat>
         </div>
       </section>
 
@@ -1215,7 +1206,7 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
           Claim creator fees <ArrowUpRight size={13} />
         </a>
       </div>
-      <small>Locked liquidity prevents LP removal, not trading losses.</small>
+      <small>Locked liquidity stops the pool from being pulled. It does not stop trading losses.</small>
     </div>
   );
 }
@@ -1334,10 +1325,10 @@ export default function App() {
               {back}
               <div className="panel">
                 {isLoading
-                  ? "Loading coin from Robinhood Chain…"
+                  ? "Loading coin…"
                   : !isAddress(key || "")
-                    ? "Invalid token address."
-                    : "This address is not a PPP-launched coin."}
+                    ? "That address isn't valid."
+                    : "That coin isn't on PPP."}
               </div>
             </>
           )
@@ -1365,8 +1356,7 @@ export default function App() {
               <b>PPP</b>
             </a>
             <p>
-              Player Pump Player — anti-dump memecoin launchpad on Robinhood Chain Mainnet (4663). Direct to Uniswap v4
-              with permanently locked LP.
+              Player Pump Player. Fair memecoin launches on Robinhood Chain with locked liquidity and a 10% daily sell cap.
             </p>
             <div className="footerPills">
               <span>Chain 4663</span>
@@ -1375,43 +1365,43 @@ export default function App() {
             </div>
           </div>
           <div className="footerCol">
-            <h2>Launchpad</h2>
+            <h2>App</h2>
             <a href="#explore">Explore</a>
             <a href="#launch">Launch a coin</a>
             <a href="#how">How it works</a>
             <a href="#fees">Creator fees</a>
           </div>
           <div className="footerCol">
-            <h2>On-chain infrastructure</h2>
+            <h2>Contracts</h2>
             <a href="https://robinhoodchain.blockscout.com" target="_blank" rel="noreferrer">
-              Blockscout Explorer <ArrowUpRight size={13} />
+              Blockscout <ArrowUpRight size={13} />
             </a>
             <a
               href="https://robinhoodchain.blockscout.com/address/0x8366a39CC670B4001A1121B8F6A443A643e40951"
               target="_blank"
               rel="noreferrer"
             >
-              Uniswap v4 PoolManager <ArrowUpRight size={13} />
+              Uniswap v4 pool <ArrowUpRight size={13} />
             </a>
             <a
               href="https://robinhoodchain.blockscout.com/address/0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9"
               target="_blank"
               rel="noreferrer"
             >
-              Chainlink ETH/USD Feed <ArrowUpRight size={13} />
+              ETH price feed <ArrowUpRight size={13} />
             </a>
           </div>
           <div className="footerCol">
-            <h2>Mechanics at a glance</h2>
-            <p>1B fixed supply · ownerless</p>
-            <p>$4,500 start mcap · no curve</p>
-            <p>100% locked single-sided LP</p>
-            <p>1% swap fee · 50 / 30 / 20 split</p>
+            <h2>Rules</h2>
+            <p>1B supply, no owner</p>
+            <p>Starts at $4,500</p>
+            <p>Liquidity stays locked</p>
+            <p>1% fee, split 50 / 30 / 20</p>
           </div>
         </div>
         <div className="wrap footerBar">
-          <span>© 2026 PPP · Player Pump Player</span>
-          <span>100% on-chain · Robinhood Chain Mainnet</span>
+          <span>© 2026 PPP</span>
+          <span>Robinhood Chain Mainnet (4663)</span>
         </div>
       </footer>
       <HeaderNav className="tabBar" active={active} items={mobileNavItems} icons />
@@ -1433,12 +1423,12 @@ export default function App() {
               {isConnected && address ? <AddressChip value={address} /> : <h2>Connect your wallet</h2>}
               <p>
                 {walletAuth.privyEnabled
-                  ? "Connect with Privy on Robinhood Chain Mainnet (4663). Transactions are signed in your wallet."
-                  : "Connect an injected wallet (e.g. MetaMask) on Robinhood Chain Mainnet (4663). Transactions are signed in your wallet."}
+                  ? "Connect on Robinhood Chain. You sign every transaction yourself."
+                  : "Connect MetaMask or another browser wallet on Robinhood Chain. You sign every transaction yourself."}
               </p>
               {isConnected && chainId !== 4663 && (
                 <>
-                  <p className="text-orange-400">Your wallet is on chain {chainId}. PPP runs on Robinhood Chain (4663).</p>
+                  <p className="text-orange-400">Switch your wallet to Robinhood Chain.</p>
                   <button
                     className="btn"
                     onClick={() => switchChainAsync({ chainId: 4663 }).catch((e) => setWalletErr(errMsg(e)))}

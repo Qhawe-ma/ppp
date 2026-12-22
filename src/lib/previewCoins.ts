@@ -104,7 +104,7 @@ export const PREVIEW_COINS: PreviewCoin[] = [
     holders: 184,
     taxBps: 100,
     launchedHoursAgo: 18,
-    description: "Flagship preview of a fair PPP launch: locked Uniswap v4 liquidity and the 10% / 200k daily sell cap.",
+    description: "The house coin. Pool stays locked, and nobody dumps the whole bag in one clip.",
     seed: 3,
   }),
   coin({
@@ -119,7 +119,7 @@ export const PREVIEW_COINS: PreviewCoin[] = [
     holders: 97,
     taxBps: 100,
     launchedHoursAgo: 9,
-    description: "Preview community coin used to show a second Explore card before the first live launch.",
+    description: "A cat in a hoodie who thinks the chart owes him rent.",
     seed: 7,
   }),
   coin({
@@ -134,7 +134,7 @@ export const PREVIEW_COINS: PreviewCoin[] = [
     holders: 61,
     taxBps: 0,
     launchedHoursAgo: 5,
-    description: "Preview coin with no creator tax, shown only while the live Explore list is empty.",
+    description: "Small dog. Loud bark. Zero creator tax.",
     seed: 11,
   }),
   coin({
@@ -149,7 +149,7 @@ export const PREVIEW_COINS: PreviewCoin[] = [
     holders: 44,
     taxBps: 200,
     launchedHoursAgo: 2,
-    description: "Newest preview card so the Explore grid stays readable before mainnet launches appear.",
+    description: "Sits on the chain and waits for the next green candle.",
     seed: 15,
   }),
 ];

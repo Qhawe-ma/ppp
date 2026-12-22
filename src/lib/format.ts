@@ -70,16 +70,16 @@ export function taxModeLabel(mode: number): string {
 export function errMsg(e: unknown): string {
   const anyE = e as { shortMessage?: string; message?: string };
   const m = anyE?.shortMessage || anyE?.message || String(e);
-  if (/DailySellCapExceeded/.test(m)) return "This sell is above your remaining daily sell limit (min of 10% of eligible balance or 200,000 tokens per 24h).";
+  if (/DailySellCapExceeded/.test(m)) return "That sell is over today's cap. You can sell up to 10% of your balance, max 200,000 tokens.";
   if (/InsufficientEligibleBalance/.test(m))
-    return "Not enough eligible tokens. Tokens received by wallet transfer unlock for selling after 48h.";
-  if (/User rejected|denied|rejected the request/i.test(m)) return "Transaction rejected in wallet.";
-  if (/InsufficientLaunchFee/.test(m)) return "Launch fee too low. Refresh the fee and try again.";
-  if (/InvalidCreatorTax/.test(m)) return "Invalid creator tax. Max is 3% (300 bps).";
+    return "Not enough tokens you can sell yet. Tokens sent to you wait 48 hours.";
+  if (/User rejected|denied|rejected the request/i.test(m)) return "You rejected the transaction.";
+  if (/InsufficientLaunchFee/.test(m)) return "Launch fee is too low. Refresh and try again.";
+  if (/InvalidCreatorTax/.test(m)) return "Creator tax max is 3%.";
   if (/SlippageExceeded|Too little received|V4TooLittleReceived|InsufficientOutput/i.test(m))
-    return "Price moved beyond your slippage tolerance. Try a higher slippage or a smaller amount.";
+    return "Price moved too far. Raise slippage or trade a smaller amount.";
   if (/NothingToClaim/.test(m)) return "Nothing to claim.";
-  if (/StaleOracleData/.test(m)) return "Chainlink ETH/USD price is stale; launch is paused until it updates.";
+  if (/StaleOracleData/.test(m)) return "ETH price is stale. Launch is paused until it updates.";
   return m.length > 240 ? m.slice(0, 240) + "…" : m;
 }
 

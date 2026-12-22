@@ -116,7 +116,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
         Explore coins
       </a>
       <div className="previewBanner" role="note">
-        Preview data — example market only. This is not live mainnet liquidity.
+        Preview only. Not a live coin.
       </div>
       <header className="coinDetailHead">
         <div className="identity">
@@ -131,7 +131,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
                 <Copy size={13} />
                 {copied ? "Copied" : "Copy"}
               </button>
-              <span className="previewPill">Preview data</span>
+              <span className="previewPill">Preview</span>
               <span className="capPill">10% / 200k cap</span>
             </div>
           </div>
@@ -171,7 +171,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
           <div className="between flex-wrap">
             <div>
               <h2 className="previewPrice">${fmtPrice(coin.priceUsd)}</h2>
-              <Change c={coin} /> <small>24h preview</small>
+              <Change c={coin} /> <small>24h</small>
             </div>
             <Tabs items={["15m", "1H", "4H", "24H", "ALL"]} value={frame} on={setFrame} />
           </div>
@@ -219,28 +219,28 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
               <b>{valid && expected ? (buy ? tok(expected) + " " + coin.symbol : expected.toFixed(5) + " ETH") : "—"}</b>
             </p>
             <p>
-              <span>Launchpad fee + creator tax</span>
-              <b>1% + {fmt(taxPct)}%</b>
+              <span>Fee</span>
+              <b>1% + {fmt(taxPct)}% tax</b>
             </p>
             <p>
               <span>Daily sell cap</span>
-              <b>min(10% eligible, 200,000)</b>
+              <b>10% of balance, max 200,000</b>
             </p>
             <p>
-              <span>Preview sell cap left</span>
+              <span>You can sell today</span>
               <b>{tok(cap)} {coin.symbol}</b>
             </p>
           </div>
-          {sellBlocked && <p className="previewWarn">This preview sell is above the daily cap of {tok(cap)} {coin.symbol}.</p>}
-          <small>Tokens received by wallet transfer unlock for selling after 48h. Preview balance: {tok(PREVIEW_BALANCE)} {coin.symbol}.</small>
+          {sellBlocked && <p className="previewWarn">That sell is over today's cap of {tok(cap)} {coin.symbol}.</p>}
+          <small>Tokens sent to you by another wallet wait 48 hours before you can sell them. Preview balance: {tok(PREVIEW_BALANCE)} {coin.symbol}.</small>
           <button className="btn primary" type="button" disabled>
-            Preview mode — Mainnet contracts not deployed yet
+            Preview mode — launches soon
           </button>
         </section>
       </div>
 
       <section className="panel previewTables">
-        <Tabs items={["Transactions", "Holders", "About"]} value={tab} on={setTab} />
+        <Tabs items={["Transactions", "Holders", "Info"]} value={tab} on={setTab} />
         {tab === "Transactions" && (
           <>
           <div className="previewStack">
@@ -297,11 +297,11 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
                 <div>
                   <b>#{h.rank}</b>
                   <span>{shortAddr(h.address)}</span>
-                  {h.label === "lp" && <span className="holderBadge">Uniswap v4 Pool · Locked 100%</span>}
+                  {h.label === "lp" && <span className="holderBadge">Locked pool</span>}
                   {h.label === "dev" && <span className="holderBadge">Dev</span>}
                 </div>
                 <p>{tok(h.balance)} · {h.sharePct.toFixed(2)}% of 1B</p>
-                <small>24h sell cap left: {h.sellCapRemaining === null ? "Locked" : tok(h.sellCapRemaining)}</small>
+                <small>Can sell today: {h.sellCapRemaining === null ? "Locked" : tok(h.sellCapRemaining)}</small>
               </article>
             ))}
           </div>
@@ -313,7 +313,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
                   <th>Address</th>
                   <th>Balance</th>
                   <th>% of 1B</th>
-                  <th>24h sell cap left</th>
+                  <th>Can sell today</th>
                 </tr>
               </thead>
               <tbody>
@@ -322,7 +322,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
                     <td>{h.rank}</td>
                     <td>
                       {shortAddr(h.address)}
-                      {h.label === "lp" && <span className="holderBadge">Uniswap v4 Pool · Locked 100%</span>}
+                      {h.label === "lp" && <span className="holderBadge">Locked pool</span>}
                       {h.label === "dev" && <span className="holderBadge">Dev</span>}
                     </td>
                     <td>{tok(h.balance)}</td>
@@ -335,19 +335,19 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
           </div>
           </>
         )}
-        {tab === "About" && (
+        {tab === "Info" && (
           <div className="previewAbout">
             <p>{coin.description}</p>
             <ul>
-              <li>Supply is fixed at 1 billion tokens. Liquidity is 100% locked in Uniswap v4.</li>
-              <li>Each wallet can sell at most the lesser of 10% of its eligible balance or 200,000 tokens per rolling 24 hours.</li>
-              <li>Creator tax on this preview coin is {taxPct ? taxPct + "%" : "none"}. The launchpad fee is 1%.</li>
-              <li>Wallet-to-wallet transfers are not blocked. Transferred tokens unlock for selling after 48 hours.</li>
-              <li>These figures are preview data and disappear automatically once a real mainnet coin is launched.</li>
+              <li>1 billion tokens. Liquidity stays locked in Uniswap v4.</li>
+              <li>You can sell up to 10% of your balance per day, max 200,000 tokens.</li>
+              <li>Creator tax is {taxPct ? taxPct + "%" : "0%"}. The launchpad fee is 1%.</li>
+              <li>You can always send tokens to another wallet. Those tokens wait 48 hours before they can be sold.</li>
+              <li>This is preview data. It goes away when a real coin launches.</li>
             </ul>
             <p className="flex items-center gap-2">
               <LockKeyhole size={16} />
-              Locked LP · Uniswap v4 · Preview only
+              Locked pool. Preview only.
             </p>
           </div>
         )}
@@ -365,8 +365,8 @@ export function PreviewUnavailable({ live }: { live: boolean }) {
       </a>
       <div className="panel">
         {live
-          ? "Preview coins are hidden because live launches are now on Explore."
-          : "This preview coin is not available."}
+          ? "Live coins are up. Preview coins are gone."
+          : "That preview coin isn't here."}
       </div>
     </>
   );

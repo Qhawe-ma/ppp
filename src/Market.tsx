@@ -235,12 +235,12 @@ export function Home({
             <em>ETH</em>
             {pot !== undefined && ethUsd ? <span>≈ ${fmt(toNum(pot) * ethUsd)}</span> : null}
           </div>
-          <p className="pumpPotNote">{pot !== undefined ? "24h pot" : "24h pot · Live on first swap"}</p>
-          <button className="timer" onClick={rules} title="Time until next community pump">
+          <p className="pumpPotNote">{pot !== undefined ? "Today's pot" : "Pot fills on the first swap"}</p>
+          <button className="timer" onClick={rules} title="Time until the next pump">
             <Clock3 size={14} />
             {nextPump ? <Countdown to={nextPump} /> : <time>—</time>}
           </button>
-          <p className="heroLead">One community coin is bought and burned every 24 hours.</p>
+          <p className="heroLead">20% of swap fees go into today's pot. One community gets pumped every 24 hours.</p>
           <div className="heroActions">
             <a className="btn primary" href="#launch">
               <Plus size={18} />
@@ -251,7 +251,7 @@ export function Home({
               How it works
             </a>
           </div>
-          <p className="pumpMetaLine">20% swap fees · Hand-picked daily · Buy & burn</p>
+          <p className="pumpMetaLine">Hand-picked daily. Bought and burned.</p>
         </div>
         <PumpCoins />
       </section>
@@ -291,7 +291,7 @@ export function Home({
         />
       </div>
       {previewMode && shown.length > 0 && (
-        <p className="previewNote">Preview coins — example data only, not live mainnet liquidity. They disappear when a real coin launches.</p>
+        <p className="previewNote">Preview coins. Example data, not live trading. They go away when a real coin launches.</p>
       )}
       <div className={list ? "cards listing" : "cards"}>
         {shown.map((c) => {
@@ -372,14 +372,14 @@ export function Home({
           </h2>
           <p>
             {loading
-              ? "Reading live launches from Robinhood Chain."
+              ? "Checking Robinhood Chain."
               : error
                 ? error
                 : q
-                  ? "Try a different name, ticker, or address."
+                  ? "Try another name, ticker, or address."
                   : sort === "Watchlist"
-                    ? "Star a coin to keep it on your watchlist."
-                    : "Be the first to launch a fair coin on Robinhood Chain."}
+                    ? "Star a coin to save it here."
+                    : "Launch the first one."}
           </p>
           {!loading && !error && !q && sort !== "Watchlist" ? (
             <a className="btn primary" href="#launch">
