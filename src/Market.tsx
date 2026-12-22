@@ -235,10 +235,10 @@ export function Home({
               <Plus size={18} />
               Launch a coin
             </a>
-            <button className="btn" onClick={rules}>
+            <a className="btn" href="#how">
               <CircleHelp size={16} />
               How it works
-            </button>
+            </a>
           </div>
           <p className="pumpMetaLine">20% swap fees · Hand-picked daily · Buy & burn</p>
         </div>

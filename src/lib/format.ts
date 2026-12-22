@@ -88,6 +88,6 @@ export function imageSrc(uri: string | undefined): string | undefined {
   if (!uri) return undefined;
   const u = uri.trim();
   if (u.startsWith("ipfs://")) return "https://ipfs.io/ipfs/" + u.slice(7);
-  if (/^https?:\/\//.test(u)) return u;
+  if (/^https?:\/\//.test(u) || u.startsWith("data:image/") || u.startsWith("blob:")) return u;
   return undefined;
 }

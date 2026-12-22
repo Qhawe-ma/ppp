@@ -10,7 +10,9 @@ import {
   Compass,
   Plus,
   UserRound,
-  Receipt,
+  BookOpen,
+  ImagePlus,
+  ChevronDown,
 } from "lucide-react";
 import {
   useAccount,
@@ -62,7 +64,7 @@ const NAV_ICONS = {
   explore: Compass,
   launch: Plus,
   profile: UserRound,
-  fees: Receipt,
+  how: BookOpen,
 } as const;
 
 function HeaderNav({
@@ -196,11 +198,9 @@ function useTx() {
 function Token({
   c,
   connect,
-  rules,
 }: {
   c: Coin;
   connect: () => void;
-  rules: () => void;
 }) {
   const [period, frame] = useState("1D"),
     [mode, setMode] = useState("Price"),
@@ -523,9 +523,9 @@ function Token({
               </>
             )}
             <small>Limit per rolling 24h: min(10% of eligible balance, 200,000 tokens).</small>
-            <button className="muted" onClick={rules}>
+            <a className="muted" href="#how">
               How daily limits work <ArrowUpRight size={13} />
-            </button>
+            </a>
           </section>
         </div>
       </div>
@@ -533,16 +533,41 @@ function Token({
   );
 }
 
-function Launch({ connect, rules }: { connect: () => void; rules: () => void }) {
+async function artworkDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  const scale = Math.max(size / bitmap.width, size / bitmap.height);
+  const w = bitmap.width * scale;
+  const h = bitmap.height * scale;
+  ctx.fillStyle = "#0d0f0e";
+  ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(bitmap, (size - w) / 2, (size - h) / 2, w, h);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.84);
+}
+
+function Launch({ connect }: { connect: () => void }) {
   const [name, setName] = useState(""),
     [t, setT] = useState(""),
     [url, setUrl] = useState(""),
+    [description, setDescription] = useState(""),
+    [artData, setArtData] = useState(""),
+    [filePreview, setFilePreview] = useState(""),
+    [socialOpen, setSocialOpen] = useState(false),
+    [twitter, setTwitter] = useState(""),
+    [telegram, setTelegram] = useState(""),
+    [website, setWebsite] = useState(""),
     [devOn, setDevOn] = useState(false),
     [dev, setDev] = useState("0"),
     [tax, setTax] = useState(0),
     [dest, setDest] = useState("Creator ETH"),
-    [preset, setPreset] = useState("0 ETH"),
     [slip, setSlip] = useState("5%");
+  const fileRef = useRef<HTMLInputElement>(null);
   const [tx, setTx] = useState<TxState>({ status: "idle" });
   const [launched, setLaunched] = useState<Address>();
   const tx0 = useTx();
@@ -554,7 +579,21 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
   const rate = (ethUsd || 0) * (1 - (1 + (dest === "Creator ETH" ? tax : 0)) / 100);
   const net = devEth * rate;
   const fraction = net > 0 ? net / (4500 + net) : 0;
-  const previewImg = imageSrc(url);
+  const previewImg = filePreview || imageSrc(url) || artData || undefined;
+  const metadataURI = url.trim() || artData;
+  const creatorTax = tax;
+  const totalSwapFee = 1 + creatorTax;
+
+  async function onArtwork(file: File | undefined) {
+    if (!file || !file.type.startsWith("image/")) return;
+    if (filePreview) URL.revokeObjectURL(filePreview);
+    setFilePreview(URL.createObjectURL(file));
+    try {
+      setArtData(await artworkDataUrl(file));
+    } catch {
+      setArtData("");
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -576,7 +615,7 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
       const taxBps = dest === "None" ? 0 : Math.round(tax * 100);
       const taxMode = taxBps === 0 ? 0 : dest === "Auto-Burn for Holders" ? 2 : 1;
       if (taxBps > 300) return setTx({ status: "error", message: "Creator tax max is 3%." });
-      const params = { name: name.trim(), symbol: t.trim(), metadataURI: url.trim(), creatorTaxBps: taxBps, taxMode };
+      const params = { name: name.trim(), symbol: t.trim(), metadataURI, creatorTaxBps: taxBps, taxMode };
       setTx({ status: "pending", message: "Confirm the launch in your wallet…" });
       let hash: Hex;
       if (devBuyWei > 0n) {
@@ -627,171 +666,232 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
   }
 
   return (
-    <>
+    <div className="launchPage">
       {back}
+      <p className="howEyebrow">Launch</p>
       <h1>Launch a coin</h1>
-      <p className="mt-2 mb-7">
-        One billion tokens. $4,500 starting market cap. Permanently locked liquidity.
-      </p>
-      <form className="columns" onSubmit={submit}>
-        <section className="stack panel">
-          <h2>Token details</h2>
-          <div className="grid grid-cols-2 gap-4">
-            <label>
-              Token name
-              <input value={name} required maxLength={32} placeholder="Hood Dog" onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              Ticker
-              <input
-                required
-                value={t}
-                pattern="[a-zA-Z0-9]+"
-                maxLength={10}
-                placeholder="HOOD"
-                onChange={(e) => setT(e.target.value.toUpperCase())}
-              />
-            </label>
-          </div>
-          <label>
-            Image / metadata URL
-            <input
-              type="url"
-              pattern="https?://.+"
-              placeholder="https://…"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-            />
-          </label>
-          <hr />
-          <div className="between">
-            <h2>
-              Atomic dev buy <small>Optional</small>
-            </h2>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={devOn}
-                onChange={(e) => {
-                  setDevOn(e.target.checked);
-                  if (!e.target.checked) {
-                    setDev("0");
-                    setPreset("0 ETH");
-                  }
+      <p className="howLead">One billion tokens. $4,500 starting market cap. Permanently locked liquidity.</p>
+      <form className="launchLayout" onSubmit={submit}>
+        <div className="launchMain">
+          <section className="launchCard">
+            <div className="launchCardHead">
+              <span>1</span>
+              <h2>Token identity</h2>
+            </div>
+            <div className="launchIdentity">
+              <button
+                type="button"
+                className="artDrop"
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void onArtwork(e.dataTransfer.files[0]);
                 }}
-              />
-              Enable
-            </label>
-          </div>
-          {devOn && (
-            <>
-              <label>
-                Amount in ETH
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={dev}
-                  onChange={(e) => {
-                    setDev(e.target.value);
-                    setPreset("");
-                  }}
-                />
-              </label>
-              <Tabs
-                items={["0 ETH", "~5%", "~10%"]}
-                value={preset}
-                on={(s) => {
-                  setPreset(s);
-                  const f = parseInt(s.replace("~", "")) / 100;
-                  setDev(rate > 0 && f > 0 ? ((4500 * f) / (1 - f) / rate).toFixed(6) : "0");
-                }}
-              />
-              <b className="accent">
-                ≈ {fmt(Math.round(fraction * 1e9))} tokens · {(100 * fraction).toFixed(2)}% of supply{" "}
-                <small>(estimate before price impact)</small>
-              </b>
-              <small>Dev buy slippage tolerance</small>
-              <Tabs items={["1%", "3%", "5%", "10%"]} value={slip} on={setSlip} />
-            </>
-          )}
-          <p>
-            No free creator tokens. You buy with your own ETH in the launch transaction, under the same daily sell limits
-            (min of 10% or 200,000 tokens per 24h).
-          </p>
-          <hr />
-          <div className="between">
-            <h2>
-              Creator tax <small>Immutable · max 3%</small>
-            </h2>
-            <b className="accent">{dest === "None" ? 0 : tax}%</b>
-          </div>
-          <input
-            type="range"
-            aria-label="Creator tax"
-            value={tax}
-            min="0"
-            max="3"
-            step="0.1"
-            onChange={(e) => {
-              setTax(+e.target.value);
-              setPreset("");
-            }}
-          />
-          <label>
-            Destination
-            <select
-              value={tax ? dest : "None"}
-              onChange={(e) => {
-                const d = e.target.value;
-                setTax(d === "None" ? 0 : tax || 1);
-                if (d !== "None") setDest(d);
-                setPreset("");
-              }}
-            >
-              <option>None</option>
-              <option>Creator ETH</option>
-              <option>Auto-Burn for Holders</option>
-            </select>
-          </label>
-        </section>
-        <aside className="stack">
-          <section className="stack panel">
-            <small>Live preview</small>
-            <div className="identity">
-              <div className="relative">
-                <Avatar c={{ metadataURI: "", symbol: t || "?", address: "0x0000000000000000000000000000000000000000" }} size={60} />
-                {previewImg && (
-                  <img
-                    key={previewImg}
-                    className="absolute inset-0 w-full h-full object-cover rounded-full"
-                    referrerPolicy="no-referrer"
-                    alt=""
-                    src={previewImg}
-                    onError={(e) => (e.currentTarget.hidden = true)}
-                  />
+              >
+                {previewImg ? (
+                  <img src={previewImg} alt="" />
+                ) : (
+                  <>
+                    <ImagePlus size={22} />
+                    <small>Upload artwork</small>
+                  </>
                 )}
-              </div>
-              <div className="min-w-0 break-all">
-                <h2>{name || "Token name"}</h2>
-                <p>${t || "TICKER"}</p>
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => void onArtwork(e.target.files?.[0])}
+              />
+              <div className="launchFields">
+                <label>
+                  Token name
+                  <input value={name} required maxLength={32} placeholder="Hood Dog" onChange={(e) => setName(e.target.value)} />
+                </label>
+                <label>
+                  Ticker
+                  <span className="tickerField">
+                    <i>$</i>
+                    <input
+                      required
+                      value={t}
+                      pattern="[a-zA-Z0-9]+"
+                      maxLength={10}
+                      placeholder="HOOD"
+                      onChange={(e) => setT(e.target.value.toUpperCase())}
+                    />
+                  </span>
+                </label>
               </div>
             </div>
-            <small>Locked LP · Uniswap v4</small>
+            <label>
+              Description
+              <textarea
+                value={description}
+                maxLength={180}
+                rows={3}
+                placeholder="A short line for the Explore card."
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+            <label>
+              Image URL
+              <input
+                type="url"
+                pattern="https?://.+"
+                placeholder="https://… hosted artwork"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+            </label>
+            <button type="button" className="socialToggle" onClick={() => setSocialOpen((v) => !v)} aria-expanded={socialOpen}>
+              Social links
+              <small>Optional</small>
+              <ChevronDown size={16} className={socialOpen ? "open" : ""} />
+            </button>
+            {socialOpen && (
+              <div className="socialGrid">
+                <label>
+                  X / Twitter
+                  <input value={twitter} placeholder="https://x.com/…" onChange={(e) => setTwitter(e.target.value)} />
+                </label>
+                <label>
+                  Telegram
+                  <input value={telegram} placeholder="https://t.me/…" onChange={(e) => setTelegram(e.target.value)} />
+                </label>
+                <label>
+                  Website
+                  <input value={website} placeholder="https://…" onChange={(e) => setWebsite(e.target.value)} />
+                </label>
+              </div>
+            )}
           </section>
-          <section className="stack panel">
+
+          <section className="launchCard">
+            <div className="launchCardHead">
+              <span>2</span>
+              <h2>Economics and dev buy</h2>
+            </div>
+            <div className="between">
+              <div>
+                <h3>Creator swap tax</h3>
+                <small>Immutable · optional · max 3%</small>
+              </div>
+              <b className="accent">{totalSwapFee}% total fee</b>
+            </div>
+            <div className="presetRow" role="group" aria-label="Creator swap tax">
+              {[0, 1, 2, 3].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={tax === n ? "active" : ""}
+                  onClick={() => {
+                    setTax(n);
+                    if (n === 0) setDest("Creator ETH");
+                  }}
+                >
+                  {n}%
+                </button>
+              ))}
+            </div>
+            {tax > 0 && (
+              <label>
+                Tax destination
+                <select value={dest} onChange={(e) => setDest(e.target.value)}>
+                  <option>Creator ETH</option>
+                  <option>Auto-Burn for Holders</option>
+                </select>
+              </label>
+            )}
+            <div className="between launchSplit">
+              <div>
+                <h3>Atomic dev buy</h3>
+                <small>Optional</small>
+              </div>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={devOn}
+                  onChange={(e) => {
+                    setDevOn(e.target.checked);
+                    if (!e.target.checked) setDev("0");
+                  }}
+                />
+                Enable
+              </label>
+            </div>
+            {devOn && (
+              <>
+                <label>
+                  Amount in ETH
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={dev}
+                    onChange={(e) => setDev(e.target.value)}
+                  />
+                </label>
+                <div className="presetRow" role="group" aria-label="Dev buy amount">
+                  {["0.05", "0.1", "0.25", "0.5"].map((n) => (
+                    <button key={n} type="button" className={dev === n ? "active" : ""} onClick={() => setDev(n)}>
+                      {n} ETH
+                    </button>
+                  ))}
+                </div>
+                <small>
+                  ≈ {fmt(Math.round(fraction * 1e9))} tokens · {(100 * fraction).toFixed(2)}% of supply, estimate before
+                  price impact
+                </small>
+                <small>Dev buy slippage tolerance</small>
+                <Tabs items={["1%", "3%", "5%", "10%"]} value={slip} on={setSlip} />
+              </>
+            )}
+            <p className="launchNote">
+              Zero free dev tokens. You buy with your own ETH in the launch transaction, under the same rolling 24h sell
+              cap of min(10%, 200,000 tokens).
+            </p>
+          </section>
+        </div>
+
+        <aside className="launchAside">
+          <section className="launchCard launchPreview">
+            <small>Explore card preview</small>
+            <article className="coin previewCoin">
+              <div className="identity">
+                <Avatar
+                  c={{
+                    metadataURI: previewImg || "",
+                    symbol: t || "?",
+                    address: "0x0000000000000000000000000000000000000000",
+                  }}
+                  size={46}
+                />
+                <div className="min-w-0">
+                  <b>{name || "Token name"}</b>
+                  <small>${t || "TICKER"}</small>
+                </div>
+              </div>
+              <p>{description || "Description appears here as you type."}</p>
+              {(twitter || telegram || website) && (
+                <small>
+                  {[twitter && "X", telegram && "Telegram", website && "Website"].filter(Boolean).join(" · ")}
+                </small>
+              )}
+            </article>
+          </section>
+          <section className="launchCard">
             <h2>Launch summary</h2>
-            <Stat title="Launch fee · Chainlink">
-              $3{feeEth ? " / " + feeEth.toFixed(6) + " ETH" : ""}
-            </Stat>
-            <Stat title="Dev buy">{devEth} ETH</Stat>
-            <Stat title="Post-launch swap fee">
-              {dest === "Auto-Burn for Holders" && tax
-                ? "1% ETH + " + tax + "% burn"
-                : fmt(1 + (dest === "None" ? 0 : tax)) + "%"}
-            </Stat>
-            <hr />
-            <Stat title="Total before gas">{(devEth + feeEth).toFixed(6)} ETH</Stat>
+            <Stat title="Network">Robinhood Chain · 4663</Stat>
+            <Stat title="Pool">Uniswap v4 · Direct</Stat>
+            <Stat title="Supply">1B fixed · Ownerless</Stat>
+            <Stat title="Starting market cap">$4,500 · 100% locked LP</Stat>
+            <Stat title="Launch fee">{feeEth ? "$3 · " + feeEth.toFixed(6) + " ETH" : "$3 in ETH via Chainlink"}</Stat>
+            <Stat title="Creator tax">{creatorTax}%</Stat>
+            <Stat title="Optional dev buy">{devEth} ETH</Stat>
+            <Stat title="Total due">{(devEth + feeEth).toFixed(6)} ETH</Stat>
             <button
               className="btn primary"
               type={isConnected ? "submit" : "button"}
@@ -812,18 +912,13 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
                 Open {shortAddr(launched)} <ArrowUpRight size={13} />
               </a>
             )}
-            <small>
-              Robinhood Chain Mainnet · Chain ID 4663
-              <br />
-              Gas paid in ETH. Launch fee is the live $3 Chainlink ETH/USD quote.
-            </small>
-            <button type="button" className="muted" onClick={rules}>
+            <a className="muted" href="#how">
               Review PPP rules <ArrowUpRight size={13} />
-            </button>
+            </a>
           </section>
         </aside>
       </form>
-    </>
+    </div>
   );
 }
 
@@ -1046,51 +1141,83 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
   );
 }
 
-function Rules({ coins }: { coins: Coin[] }) {
+function HowItWorks({ coins }: { coins: Coin[] }) {
   const vault = useVault();
   const v = vault.data;
   const winner = v && v.lastPumpWinner && !/^0x0{40}$/i.test(v.lastPumpWinner) ? v.lastPumpWinner : undefined;
   const winnerCoin = winner ? coins.find((c) => c.address.toLowerCase() === winner.toLowerCase()) : undefined;
   return (
-    <>
-      <h2>24h Community Pump</h2>
-      <p>
-        Every 24 hours, the team hand-picks one coin based on real trading volume and community support on X. The pot buys
-        it on Uniswap v4 and burns the tokens. Only the treasury can trigger it, and the pot cannot be withdrawn as ETH.
+    <div className="howPage">
+      <p className="howEyebrow">How PPP works</p>
+      <h1>Launch, trade, and let the daily pump run.</h1>
+      <p className="howLead">
+        PPP is a Robinhood Chain launchpad. Coins go straight into Uniswap v4 with locked liquidity, a daily sell cap, and
+        a 24h Community Pump.
       </p>
-      <Stat title="Pump pot now">{v ? fmtEth(v.dailyPumpPot, 4) + " ETH" : "—"}</Stat>
-      <Stat title="Last winner">
-        {winner ? (
-          <>
-            {winnerCoin ? "$" + winnerCoin.symbol : shortAddr(winner)} · {fmtEth(v!.lastPumpEth, 4)} ETH
-          </>
-        ) : (
-          "None yet"
-        )}
-      </Stat>
-      <Stat title="$PPP buy & burn pot">{v ? fmtEth(v.pppBuyBurnPot, 4) + " ETH" : "—"}</Stat>
-      <Stat title="Total $PPP burned">{v ? fmtTok(v.totalPppTokensBurned) + " PPP" : "—"}</Stat>
-      <hr />
-      <h2>One standard launch</h2>
-      <p>
-        $3 in ETH at the Chainlink rate. Each coin starts at a $4,500 market cap on Uniswap v4 with one billion fixed
-        tokens and 100% permanently locked liquidity. No owner, minting or bonding curve. Creators get no free tokens, but
-        can make an optional Atomic Dev Buy at launch under the same limits.
-      </p>
-      <h2>Built-in DCA out</h2>
-      <p>
-        Each wallet can sell the lesser of 10% of its eligible balance or 200,000 tokens per rolling 24 hours. Unused
-        allowance never rolls over. Wallets holding 100 tokens or fewer may exit their entire eligible balance. Wallet
-        transfers are never blocked; tokens received by transfer unlock for selling after 48 hours.
-      </p>
-      <h2>Where fees go</h2>
-      <p>
-        Each swap pays 1% in ETH, plus an optional fixed 0–3% creator tax for creator ETH or auto-burn (max 4% total).
-        PPPFeeVault divides the 1% between the treasury (50%), $PPP buy and burn (30%, triggered manually by the
-        treasury), and the Community Pump (20%).
-      </p>
+
+      <section className="howCard">
+        <h2>Direct launch on Robinhood Chain</h2>
+        <p>
+          Every coin launches on Robinhood Chain Mainnet (4663) into a Uniswap v4 pool. Supply is fixed at 1 billion
+          tokens. The coin is ownerless, starts at a $4,500 market cap, and has no bonding curve.
+        </p>
+        <ul>
+          <li>100% of supply is placed as permanently locked single-sided LP.</li>
+          <li>The launch fee is $3 in ETH, quoted live from Chainlink ETH/USD.</li>
+          <li>Creators receive no free tokens. An optional Atomic Dev Buy can buy in the same launch transaction.</li>
+        </ul>
+      </section>
+
+      <section className="howCard">
+        <h2>Anti-dump protection</h2>
+        <p>
+          Each wallet can sell at most the lesser of 10% of its eligible balance or 200,000 tokens per rolling 24 hours.
+          Wallet-to-wallet transfers are never blocked, so GMGN and other trading terminals keep working.
+        </p>
+        <ul>
+          <li>Wallets holding 100 tokens or fewer can exit their entire eligible balance.</li>
+          <li>Tokens received by transfer unlock for selling after 48 hours.</li>
+          <li>Unused sell allowance does not roll over into the next window.</li>
+        </ul>
+      </section>
+
+      <section className="howCard">
+        <h2>Fees and the 24h Community Pump</h2>
+        <p>
+          Every swap pays a fixed 1% launchpad fee in ETH. PPPFeeVault splits that 1%: 50% Protocol Treasury, 30% $PPP Buy
+          &amp; Burn, and 20% to the 24h Community Pump pot.
+        </p>
+        <ul>
+          <li>The team hand-picks the strongest organic community once a day. The pick is not random.</li>
+          <li>Only the treasury can trigger the pump or the $PPP buy and burn. Neither pot can be withdrawn as ETH.</li>
+          <li>Creators may add an immutable 0–3% tax. The maximum total swap fee is 4%.</li>
+        </ul>
+        <div className="howStats">
+          <Stat title="Pump pot now">{v ? fmtEth(v.dailyPumpPot, 4) + " ETH" : "—"}</Stat>
+          <Stat title="Last winner">
+            {winner ? (
+              <>
+                {winnerCoin ? "$" + winnerCoin.symbol : shortAddr(winner)} · {fmtEth(v!.lastPumpEth, 4)} ETH
+              </>
+            ) : (
+              "None yet"
+            )}
+          </Stat>
+          <Stat title="$PPP buy & burn pot">{v ? fmtEth(v.pppBuyBurnPot, 4) + " ETH" : "—"}</Stat>
+        </div>
+      </section>
+
+      <div className="howCta">
+        <a className="btn primary" href="#launch">
+          <Plus size={18} />
+          Launch a coin
+        </a>
+        <a className="howFeesLink" href="#fees">
+          Claim creator fees <ArrowUpRight size={13} />
+        </a>
+      </div>
       <small>Locked liquidity prevents LP removal, not trading losses.</small>
-    </>
+    </div>
   );
 }
 
@@ -1117,7 +1244,8 @@ export default function App() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   const [page = "explore", key] = hash.slice(1).split("/");
-  const active = !page || page === "token" ? "explore" : page;
+  const active =
+    !page || page === "token" ? "explore" : page === "how-it-works" ? "how" : page;
   function notice(message: string) {
     say(message);
     clearTimeout(timer.current);
@@ -1135,7 +1263,9 @@ export default function App() {
     }
     show("Wallet");
   };
-  const rules = () => show("How PPP works");
+  const rules = () => {
+    location.hash = "how";
+  };
 
   const tokenCoin = useMemo(() => {
     if (page !== "token" || !key) return undefined;
@@ -1147,9 +1277,13 @@ export default function App() {
     ["explore", "Explore"],
     ["launch", "Launch"],
     ...(isConnected ? ([["profile", "Profile"]] as [string, string][]) : []),
-    ["fees", "Creator fees"],
+    ["how", "How it works"],
   ];
-  const mobileNavItems: [string, string][] = navItems.map(([k, v]) => [k, k === "fees" ? "Fees" : v]);
+  const mobileNavItems: [string, string][] = [
+    ["explore", "Explore"],
+    ["launch", "Launch"],
+    ["how", "How it works"],
+  ];
 
   async function doConnect() {
     setWalletErr("");
@@ -1182,7 +1316,7 @@ export default function App() {
       <main className="wrap flex-1">
         {page === "token" ? (
           tokenCoin ? (
-            <Token c={tokenCoin} connect={connect} rules={rules} />
+            <Token c={tokenCoin} connect={connect} />
           ) : (
             <>
               {back}
@@ -1196,7 +1330,9 @@ export default function App() {
             </>
           )
         ) : page === "launch" ? (
-          <Launch connect={connect} rules={rules} />
+          <Launch connect={connect} />
+        ) : page === "how" || page === "how-it-works" ? (
+          <HowItWorks coins={coins} />
         ) : page === "profile" || page === "fees" ? (
           <Dashboard tab={tab} connect={connect} coins={coins} />
         ) : (
@@ -1220,9 +1356,9 @@ export default function App() {
           </div>
           <p>Robinhood Chain · 4663 · ETH · Uniswap v4</p>
           <p>{IS_CONFIGURED ? "Live on-chain data. " : ""}Locked LP doesn’t prevent losses.</p>
-          <button type="button" onClick={rules}>
+          <a href="#how">
             How PPP works <ArrowUpRight size={13} />
-          </button>
+          </a>
         </div>
       </footer>
       <HeaderNav className="tabBar" active={active} items={mobileNavItems} icons />
@@ -1277,9 +1413,7 @@ export default function App() {
                 {isConnected ? "Disconnect wallet" : connecting ? "Connecting…" : "Connect wallet"}
               </button>
             </>
-          ) : (
-            <Rules coins={coins} />
-          )}
+          ) : null}
         </div>
       </dialog>
       {msg && (
