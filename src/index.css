@@ -874,10 +874,29 @@ td .spark {
 dialog {
   margin: auto;
   background: transparent;
+  border: 0;
+  padding: 0;
   border-radius: 18px;
   width: min(92%, 560px);
-  max-height: 85dvh;
+  max-height: min(85dvh, calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  overflow: hidden;
   color: white;
+}
+dialog .panel {
+  max-height: inherit;
+  overflow: auto;
+  padding-top: 0;
+}
+dialog .modalHead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -26px 0;
+  padding: 26px 26px 10px;
+  background: var(--panel);
+}
+dialog .stat {
+  position: static;
 }
 dialog::backdrop {
   background: #000b;
@@ -1246,6 +1265,19 @@ dialog::backdrop {
   }
   .panel {
     padding: 16px;
+  }
+  dialog {
+    width: min(92%, 560px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin: max(12px, env(safe-area-inset-top)) auto max(12px, env(safe-area-inset-bottom));
+  }
+  dialog .panel {
+    padding-top: 0;
+    padding-bottom: 20px;
+  }
+  dialog .modalHead {
+    margin: 0 -16px 0;
+    padding: 16px 16px 8px;
   }
   .btn {
     font-size: 13px;

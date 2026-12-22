@@ -1227,7 +1227,7 @@ export default function App() {
         }}
       >
         <div className="stack panel">
-          <div className="between">
+          <div className="between modalHead">
             <h1>{modal}</h1>
             <button aria-label="Close" onClick={() => dialog.current?.close()}>
               <X />
