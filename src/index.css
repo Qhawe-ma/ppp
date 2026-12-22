@@ -1536,3 +1536,539 @@ dialog::backdrop {
   object-fit: contain;
   flex: none;
 }
+
+/* ============================================================
+   PPP — Clean Light theme (preview)
+   Palette from the Clean Light X banner (banner-3-light.html)
+   ============================================================ */
+:root {
+  color-scheme: light;
+  --accent: #ccff00;
+  --accent-ink: #5f7d00; /* readable lime text on light */
+  --ink: #0a0c0b;
+  --ink-2: #3b403e;
+  --muted: #5c6360;
+  --green: #12874a;
+  --line: rgba(10, 14, 12, 0.09);
+  --line-soft: rgba(10, 14, 12, 0.06);
+  --panel: #ffffff;
+  --surface: #f7f8f6;
+  --surface-2: #eef1eb;
+  color: var(--ink);
+  background: #f3f5f2;
+}
+html {
+  background: #f3f5f2;
+}
+body {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(120deg, #f7f8f6 0%, #f3f5f2 45%, #ecefe9 100%);
+  background-attachment: fixed;
+  color: var(--ink);
+}
+/* Fixed ambient lime glows + faint 50px grid (behind content) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(820px 780px at calc(100% + 80px) -140px, rgba(204, 255, 0, 0.42), rgba(204, 255, 0, 0.14) 50%, rgba(204, 255, 0, 0) 100%),
+    radial-gradient(700px 520px at 18% calc(100% + 120px), rgba(204, 255, 0, 0.16), rgba(204, 255, 0, 0) 100%);
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(10, 14, 12, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(10, 14, 12, 0.055) 1px, transparent 1px);
+  background-size: 50px 50px;
+  -webkit-mask-image: radial-gradient(120% 120% at 55% 50%, #000 20%, rgba(0, 0, 0, 0.35) 70%, transparent 100%);
+  mask-image: radial-gradient(120% 120% at 55% 50%, #000 20%, rgba(0, 0, 0, 0.35) 70%, transparent 100%);
+}
+::selection {
+  background: rgba(204, 255, 0, 0.55);
+  color: #0a0c0b;
+}
+small,
+p,
+.muted,
+footer {
+  color: var(--muted);
+}
+h1,
+h2,
+h3,
+strong,
+b {
+  color: var(--ink);
+}
+.accent {
+  color: var(--accent-ink);
+}
+button:focus-visible,
+a:focus-visible {
+  outline-color: #5f7d00;
+}
+
+/* Buttons */
+.btn {
+  border-color: rgba(10, 14, 12, 0.12);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink);
+}
+.btn:hover,
+.views button:hover,
+.tabs button:hover {
+  background: #ffffff;
+  color: var(--ink);
+  border-color: rgba(10, 14, 12, 0.2);
+}
+.primary,
+.primary:hover {
+  background: var(--accent);
+  color: #0a0c0b;
+  border-color: transparent;
+}
+.primary:hover {
+  background: #d6ff2e;
+  box-shadow: 0 6px 18px rgba(150, 190, 0, 0.22);
+}
+.external {
+  color: var(--ink-2);
+}
+.external:hover,
+footer button:hover,
+.muted:hover,
+.star:hover {
+  color: var(--accent-ink);
+}
+
+/* Header — frosted light glass */
+header {
+  background: rgba(247, 248, 246, 0.84);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid rgba(10, 14, 12, 0.08);
+  box-shadow: none;
+}
+.brand {
+  color: var(--ink);
+}
+/* Dark rounded-square badge so the #CCFF00 mark pops on light */
+.brandLogo,
+.footerBrand img {
+  background: linear-gradient(145deg, #171a19, #080909);
+  border-radius: 9px;
+  padding: 5px;
+  box-shadow:
+    0 4px 10px rgba(10, 20, 10, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-sizing: border-box;
+}
+.brandLogo {
+  width: 36px;
+  height: 36px;
+}
+.navCapsule {
+  border-color: rgba(10, 14, 12, 0.08);
+  background: rgba(10, 14, 12, 0.035);
+}
+.navCapsule a,
+.navCapsule a:hover {
+  color: var(--ink-2);
+}
+.navCapsule a:hover {
+  color: var(--ink);
+}
+.navCapsule a.active,
+.navCapsule a.active:hover {
+  color: #0a0c0b;
+  font-weight: 620;
+}
+.navIndicator {
+  background: #ccff00;
+  box-shadow: 0 1px 2px rgba(10, 14, 12, 0.08);
+}
+.wallet {
+  border-color: transparent;
+}
+.wallet:hover {
+  box-shadow: 0 6px 16px rgba(150, 190, 0, 0.25);
+}
+
+/* 24h Community Pump hero */
+.hero {
+  border: 1px solid rgba(10, 14, 12, 0.08);
+  background:
+    radial-gradient(520px 420px at 84% 50%, rgba(204, 255, 0, 0.2), rgba(204, 255, 0, 0.07) 48%, rgba(204, 255, 0, 0) 100%),
+    rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 12px 32px rgba(10, 14, 12, 0.05),
+    0 1px 2px rgba(10, 14, 12, 0.03);
+}
+.pumpEyebrow {
+  color: var(--accent-ink);
+}
+.timer {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.timer svg {
+  color: var(--accent-ink);
+}
+.amount b {
+  color: var(--ink);
+}
+.amount em {
+  color: var(--ink-2);
+}
+.amount span {
+  color: var(--muted);
+}
+.pumpPotNote,
+.pumpMetaLine {
+  color: var(--muted);
+}
+.heroLead {
+  color: var(--ink-2);
+}
+.hero .btn:not(.primary) {
+  border-color: rgba(10, 14, 12, 0.12);
+  background: #ffffff;
+  color: var(--ink);
+}
+.hero .btn:not(.primary):hover {
+  background: var(--surface);
+  border-color: rgba(10, 14, 12, 0.22);
+}
+.pumpCoins img {
+  filter: drop-shadow(0 22px 26px rgba(20, 30, 10, 0.2));
+}
+
+/* Explore controls */
+.heading h1 {
+  color: var(--ink);
+}
+.search,
+.views {
+  border-color: rgba(10, 14, 12, 0.09);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--muted);
+}
+.search input {
+  color: var(--ink);
+}
+.search:focus-within {
+  border-color: #8fae00;
+  box-shadow: 0 0 0 3px rgba(204, 255, 0, 0.25);
+}
+.search input::placeholder {
+  color: #6b716e;
+}
+.views button {
+  color: var(--muted);
+}
+.views [aria-pressed="true"] {
+  background: #0a0c0b;
+  color: #ccff00;
+}
+.views button:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.views [aria-pressed="true"]:hover {
+  background: #0a0c0b;
+  color: #ccff00;
+}
+.tabs button {
+  color: var(--muted);
+}
+.tabs button:hover {
+  background: rgba(10, 14, 12, 0.045);
+  color: var(--ink);
+}
+.tabs [aria-pressed="true"],
+.tabs [aria-pressed="true"]:hover {
+  color: #0a0c0b;
+  background: #ccff00;
+  font-weight: 620;
+}
+.filters .external {
+  color: var(--ink-2);
+}
+.filters .external:hover {
+  color: var(--ink);
+}
+
+/* Coin cards + panels */
+.coin,
+.panel {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(10, 14, 12, 0.08);
+  box-shadow: 0 6px 20px rgba(10, 14, 12, 0.035);
+}
+.coin:hover {
+  border-color: rgba(10, 14, 12, 0.16);
+  background: #ffffff;
+}
+.coinlink,
+.coin small {
+  color: inherit;
+}
+.coinlink {
+  color: var(--ink);
+}
+.star {
+  color: #8a908c;
+}
+.star.accent {
+  color: var(--accent-ink);
+}
+.change {
+  color: var(--green);
+}
+.down {
+  color: #c2410c;
+}
+.coinFoot {
+  border-top-color: var(--line-soft);
+  color: var(--muted);
+}
+.coinFoot b {
+  color: var(--ink);
+}
+.coinFoot svg {
+  color: var(--green);
+}
+.panel.text-center {
+  color: var(--ink-2);
+}
+
+/* Footer */
+.siteFooter {
+  border-top: 1px solid rgba(10, 14, 12, 0.08);
+  color: var(--muted);
+}
+.footerBrand img {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  padding: 4px;
+}
+.footerBrand b {
+  color: var(--ink);
+}
+.footerBrand small,
+.siteFooter p {
+  color: var(--muted);
+}
+.siteFooter a,
+.siteFooter button {
+  color: var(--ink-2);
+}
+.siteFooter a:hover,
+.siteFooter button:hover {
+  color: var(--accent-ink);
+}
+
+/* How it works */
+.howEyebrow {
+  color: var(--accent-ink);
+}
+.howPage h1 {
+  color: var(--ink);
+}
+.howLead {
+  color: var(--ink-2);
+}
+.howCard {
+  border-color: rgba(10, 14, 12, 0.08);
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 20px rgba(10, 14, 12, 0.035);
+}
+.howCard h2 {
+  color: var(--ink);
+}
+.howCard p,
+.howCard li {
+  color: var(--ink-2);
+}
+.howCard li::marker {
+  color: var(--accent-ink);
+}
+.howStats {
+  border-top-color: var(--line);
+}
+.howFeesLink {
+  color: var(--ink-2);
+}
+.howFeesLink:hover {
+  color: var(--accent-ink);
+}
+
+/* Launch page */
+.launchCard {
+  border-color: rgba(10, 14, 12, 0.08);
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 20px rgba(10, 14, 12, 0.035);
+}
+.launchCardHead span {
+  background: #0a0c0b;
+  border-color: #0a0c0b;
+  color: #ccff00;
+}
+.artDrop {
+  border-color: rgba(10, 14, 12, 0.18);
+  background: var(--surface);
+  color: var(--muted);
+}
+.artDrop:hover {
+  border-color: #8fae00;
+  background: #f4f8e6;
+  color: var(--ink);
+}
+.tickerField {
+  background: #ffffff;
+  border-color: rgba(10, 14, 12, 0.1);
+}
+.tickerField i {
+  color: var(--muted);
+}
+textarea {
+  background: #ffffff;
+  border-color: rgba(10, 14, 12, 0.1);
+  color: var(--ink);
+}
+input,
+select {
+  background: #ffffff;
+  border-color: rgba(10, 14, 12, 0.1);
+  color: var(--ink);
+}
+input::placeholder,
+textarea::placeholder {
+  color: #7a807c;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #8fae00;
+  box-shadow: 0 0 0 3px rgba(204, 255, 0, 0.25);
+}
+.launchCard input,
+.launchCard select,
+.launchCard textarea,
+.tickerField:focus-within {
+  border-color: rgba(10, 14, 12, 0.1);
+}
+.launchCard input:focus,
+.launchCard select:focus,
+.launchCard textarea:focus,
+.tickerField:focus-within {
+  border-color: #8fae00;
+  box-shadow: 0 0 0 3px rgba(204, 255, 0, 0.25);
+}
+.socialToggle {
+  color: var(--ink);
+}
+.presetRow button {
+  border-color: rgba(10, 14, 12, 0.1);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.presetRow button:hover {
+  background: #ffffff;
+  color: var(--ink);
+  border-color: rgba(10, 14, 12, 0.2);
+}
+.presetRow button.active {
+  background: #ccff00;
+  color: #0a0c0b;
+  border-color: transparent;
+  font-weight: 620;
+}
+.launchSplit {
+  border-top-color: var(--line);
+}
+.launchNote,
+.previewCoin p {
+  color: var(--muted);
+}
+
+/* Token / dashboard bits */
+.panel .tabs {
+  background: var(--surface-2);
+}
+.stat {
+  color: var(--muted);
+}
+.stat b {
+  color: var(--ink);
+}
+hr {
+  border-color: var(--line);
+}
+th,
+td {
+  border-bottom-color: var(--line);
+}
+.tooltip {
+  background: #0a0c0b;
+  color: #ffffff;
+}
+dialog {
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgba(10, 14, 12, 0.35);
+}
+.toast {
+  background: #0a0c0b;
+  color: #ffffff;
+}
+
+/* Mobile bottom tab bar — frosted light glass */
+@media (max-width: 640px) {
+  .tabBar {
+    border-top: 1px solid rgba(10, 14, 12, 0.08);
+    background: rgba(247, 248, 246, 0.84);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+  .tabBar a,
+  .tabBar a:hover {
+    color: #6b716e;
+  }
+  .tabBar a.active,
+  .tabBar a.active:hover {
+    color: #0a0c0b;
+    font-weight: 620;
+  }
+  .tabBar a.active svg {
+    color: #5f7d00;
+    stroke-width: 2.3;
+  }
+  .tabBar a.active::before {
+    background: #ccff00;
+    box-shadow: 0 0 0 1px rgba(95, 125, 0, 0.25);
+    height: 3px;
+    width: 22px;
+  }
+  .hero {
+    background:
+      radial-gradient(360px 300px at 50% 14%, rgba(204, 255, 0, 0.22), rgba(204, 255, 0, 0.07) 50%, rgba(204, 255, 0, 0) 100%),
+      rgba(255, 255, 255, 0.82);
+  }
+  .brandLogo {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+}
