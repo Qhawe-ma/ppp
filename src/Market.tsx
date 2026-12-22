@@ -8,7 +8,6 @@ import {
   Star,
   Flame,
   ChartNoAxesColumn,
-  LockKeyhole,
   ArrowUpRight,
   CircleHelp,
   ChevronRight,
@@ -299,55 +298,53 @@ export function Home({
           const preview = "preview" in c && c.preview;
           return (
             <article className={"coin" + (preview ? " previewCoin" : "")} key={c.address}>
-              <div className="identity">
-                <Avatar c={c} />
+              <div className="coinHead">
+                <Avatar c={c} size={44} />
                 <div className="min-w-0">
                   <a className="coinlink" href={(preview ? "#coin/" : "#token/") + c.address}>
                     {c.name}
                   </a>
                   <small>
-                    ${c.symbol} <i>·</i> {ageLabel(c.launchedAt)}
-                    {preview ? (
-                      <>
-                        {" "}
-                        <span className="previewPill">Preview</span>
-                      </>
-                    ) : null}
+                    ${c.symbol}
+                    {preview ? <span className="previewPill">Preview</span> : <><i>·</i>{ageLabel(c.launchedAt)}</>}
                   </small>
                 </div>
-              </div>
-              <button
-                className={"star " + (star ? "accent" : "")}
-                aria-pressed={star}
-                title={star ? "Remove from watchlist" : "Add to watchlist"}
-                onClick={() => {
-                  const next = star ? stars.filter((t) => t !== key(c)) : [...stars, key(c)];
-                  save(next);
-                  localStorage.pppStars = JSON.stringify(next);
-                }}
-              >
-                <Star size={18} fill={star ? "currentColor" : "none"} />
-              </button>
-              <div className="mid">
-                <div>
-                  <small>Market cap</small>
-                  <strong>{shortUsd(c.mcapUsd)}</strong>
-                  <Change c={c} />
-                </div>
                 <Graph c={c} />
+                <button
+                  className={"star " + (star ? "accent" : "")}
+                  aria-pressed={star}
+                  title={star ? "Remove from watchlist" : "Add to watchlist"}
+                  onClick={() => {
+                    const next = star ? stars.filter((t) => t !== key(c)) : [...stars, key(c)];
+                    save(next);
+                    localStorage.pppStars = JSON.stringify(next);
+                  }}
+                >
+                  <Star size={18} fill={star ? "currentColor" : "none"} />
+                </button>
               </div>
+              <div className="coinMetric">
+                <strong>{shortUsd(c.mcapUsd)}</strong>
+                <span className={"changePill " + (c.change24h < 0 ? "down" : "")}>
+                  {c.change24h > 0 ? "+" : ""}
+                  {c.change24h}%
+                </span>
+              </div>
+              {"description" in c && c.description ? <p className="coinDesc">{c.description}</p> : null}
               <div className="coinFoot">
                 <span>
-                  24h vol <b>{shortUsd(c.vol24hUsd)}</b>
+                  Vol <b>{shortUsd(c.vol24hUsd)}</b>
                 </span>
                 {preview ? (
                   <span>
-                    {c.holders} holders · {c.taxMode ? c.creatorTaxBps / 100 + "% tax" : "No tax"}
+                    <b>{c.holders}</b> holders
                   </span>
                 ) : null}
                 <span>
-                  <LockKeyhole size={13} />
-                  {preview ? "10% / 200k" : "Locked LP"}
+                  <b>{c.taxMode ? c.creatorTaxBps / 100 + "%" : "0%"}</b> tax
+                </span>
+                <span>
+                  <b>10%</b> cap
                 </span>
               </div>
             </article>

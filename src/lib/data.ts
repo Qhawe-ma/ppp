@@ -30,7 +30,7 @@ import {
 } from "./contracts";
 import { toNum } from "./format";
 
-export type Point = { t: number; p: number };
+export type Point = { t: number; p: number; v?: number };
 
 export type Coin = {
   address: Address;

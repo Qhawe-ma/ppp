@@ -36,16 +36,41 @@ function svgArt(bg: string, fg: string, mark: string): string {
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
+function rng(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
 function history(endPrice: number, change24h: number, seed: number): Point[] {
   const now = Math.floor(Date.now() / 1000);
   const start = endPrice / (1 + change24h / 100);
-  const pts: Point[] = [];
-  const steps = 96;
+  const rand = rng(seed * 97 + 13);
+  const steps = 7 * 24 * 4;
+  const day = 24 * 4;
+  const raw: number[] = [];
+  let price = start * 0.78;
   for (let i = 0; i <= steps; i++) {
-    const t = now - (steps - i) * 1800;
-    const wave = Math.sin((i + seed) * 0.37) * 0.035 + Math.sin((i + seed) * 0.11) * 0.02;
-    const p = i === steps ? endPrice : start + (endPrice - start) * (i / steps) * (1 + wave);
-    pts.push({ t, p: Math.max(p, endPrice * 0.08) });
+    if (i === steps - day) price = start;
+    const shock = (rand() - 0.48) * 0.07;
+    const jump = rand() > 0.9 ? (rand() - 0.42) * 0.12 : 0;
+    if (i > 0 && i !== steps - day) price = Math.max(price * (1 + shock + jump), endPrice * 0.04);
+    raw.push(price);
+  }
+  const endWalk = raw[steps];
+  for (let j = 0; j <= day; j++) {
+    const i = steps - day + j;
+    const t = j / day;
+    const pinned = raw[i] * (start / raw[steps - day]) * Math.pow(endPrice / endWalk, t);
+    raw[i] = j === 0 ? start : j === day ? endPrice : Math.max(pinned, endPrice * 0.04);
+  }
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = now - (steps - i) * 900;
+    const v = 0.25 + rand() * 0.8 + Math.abs(raw[i] - raw[Math.max(0, i - 1)]) / Math.max(raw[i], 1e-12);
+    pts.push({ t, p: raw[i], v });
   }
   return pts;
 }

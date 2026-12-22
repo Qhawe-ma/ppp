@@ -1224,14 +1224,35 @@ export default function App() {
   const walletAuth = useWalletAuth();
   const [walletErr, setWalletErr] = useState("");
   const { coins, ethUsd, isLoading, error } = useCoins();
+  const [headerHidden, setHeaderHidden] = useState(false);
 
   useEffect(() => {
     const change = () => {
       route(location.hash);
       window.scrollTo(0, 0);
+      setHeaderHidden(false);
     };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
+  }, []);
+  useEffect(() => {
+    let last = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY;
+        const mobile = window.matchMedia("(max-width: 768px)").matches;
+        if (!mobile || y <= 48) setHeaderHidden(false);
+        else if (y > last + 4) setHeaderHidden(true);
+        else if (y < last - 4) setHeaderHidden(false);
+        last = y;
+        ticking = false;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const [page = "explore", key] = hash.slice(1).split("/");
   const active =
@@ -1292,7 +1313,7 @@ export default function App() {
 
   return (
     <div className="appShell">
-      <header>
+      <header className={headerHidden ? "headerHidden" : undefined}>
         <div className="wrap nav">
           <a href="#explore" className="brand">
             <img src="/ppp-logo.png" alt="PPP" className="brandLogo" width={36} height={36} />

@@ -2515,3 +2515,314 @@ dialog::backdrop {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Mobile header hide, denser explore cards, trading coin page */
+@media (max-width: 768px) {
+  .appShell > header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    transition: transform 200ms ease;
+  }
+  .appShell > header.headerHidden {
+    transform: translateY(-100%);
+  }
+  .appShell {
+    padding-top: 68px;
+  }
+}
+@media (max-width: 640px) {
+  .appShell {
+    padding-top: 54px;
+  }
+}
+
+.coin {
+  padding: 14px 14px 12px;
+}
+.coinHead {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 72px 28px;
+  align-items: center;
+  gap: 10px;
+}
+.coinHead .avatar {
+  width: 44px;
+  height: 44px;
+}
+.coinHead .spark {
+  width: 72px;
+  height: 32px;
+}
+.coinHead .star {
+  position: static;
+  padding: 4px;
+  z-index: 2;
+}
+.coinMetric {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.coinMetric strong {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.changePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(18, 135, 74, 0.12);
+  color: #12874a;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.changePill.down {
+  background: rgba(194, 65, 12, 0.12);
+  color: #c2410c;
+}
+.coinDesc {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.coin .coinFoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.coin .coinFoot span + span::before {
+  content: "·";
+  margin-right: 10px;
+  color: #b0b5b1;
+}
+.listing .coin {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.listing .coinHead {
+  grid-template-columns: 44px minmax(0, 1fr) 28px;
+}
+.listing .coinHead .spark,
+.listing .coinDesc {
+  display: none;
+}
+.listing .coinMetric {
+  margin: 0;
+}
+.listing .coinFoot {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  justify-content: flex-end;
+}
+
+.coinBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.coinDetailHead {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.coinDetailIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.coinDetailIdentity h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.coinDetailMeta {
+  margin-top: 0;
+}
+.metricStrip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0 0 12px;
+  border: 1px solid rgba(10, 14, 12, 0.08);
+  border-radius: 14px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.metricStrip div {
+  padding: 10px 12px;
+  border-right: 1px solid rgba(10, 14, 12, 0.08);
+  min-width: 0;
+}
+.metricStrip div:last-child {
+  border-right: 0;
+}
+.metricStrip dt {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.metricStrip dd {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chartCard {
+  gap: 10px;
+}
+.chartHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.chartDelta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.chartTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.previewPlot {
+  height: 320px;
+  padding-right: 72px;
+  padding-bottom: 18px;
+}
+.chartPrices {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 70px;
+  height: calc(100% - 18px);
+  pointer-events: none;
+}
+.chartPrices span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chartTimes {
+  position: absolute;
+  left: 0;
+  right: 72px;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 10px;
+  pointer-events: none;
+}
+.previewPlot svg text {
+  font-variant-numeric: tabular-nums;
+}
+.tradeRow div,
+.holderRow div,
+.tradeRow p,
+.holderRow p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tradeRow b,
+.holderRow strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.holderBar {
+  display: block;
+  height: 3px;
+  border-radius: 99px;
+  background: #ccff00;
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .metricStrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .metricStrip div:nth-child(3n) {
+    border-right: 0;
+  }
+  .metricStrip div:nth-child(-n + 3) {
+    border-bottom: 1px solid rgba(10, 14, 12, 0.08);
+  }
+}
+@media (max-width: 640px) {
+  .previewPlot {
+    height: 240px;
+    padding-right: 64px;
+  }
+  .chartPrices {
+    width: 62px;
+  }
+  .chartTimes {
+    right: 64px;
+  }
+  .coinDetailIdentity h1 {
+    font-size: 18px;
+  }
+  .previewPrice {
+    font-size: 24px;
+  }
+  .chartTools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .previewStack {
+    gap: 0;
+  }
+  .previewStack article.tradeRow,
+  .previewStack article.holderRow {
+    gap: 6px;
+    padding: 12px 2px;
+    border: 0;
+    border-bottom: 1px solid rgba(10, 14, 12, 0.08);
+    border-radius: 0;
+    background: transparent;
+  }
+  .tradeRow p,
+  .holderRow p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .listing .coin {
+    grid-template-columns: 1fr;
+  }
+}
