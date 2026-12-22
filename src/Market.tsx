@@ -1,6 +1,5 @@
 import { useState, useEffect, type ReactNode } from "react";
 import {
-  Trophy,
   Clock3,
   Plus,
   Search,
@@ -9,152 +8,65 @@ import {
   Star,
   Flame,
   ChartNoAxesColumn,
-  LockKeyhole,
   ArrowUpRight,
   CircleHelp,
   ChevronRight,
+  Coins,
 } from "lucide-react";
+import type { Coin, Point } from "./lib/data";
+import { useVault } from "./lib/data";
+import { ageLabel, fmtEth, fmtPrice, hms, imageSrc, shortUsd, toNum } from "./lib/format";
+import { PREVIEW_COINS, type PreviewCoin } from "./lib/previewCoins";
 
-const rows: [
-  string,
-  string,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number?,
-  number?,
-  number?,
-][] = [
-  [
-    "Hood Dog",
-    "HOOD",
-    2480000,
-    846200,
-    128.46,
-    1,
-    185,
-    0,
-    4820000,
-    120000,
-    320000,
-  ],
-  [
-    "Pepe Chain",
-    "PEPE",
-    1840000,
-    512380,
-    86.24,
-    0,
-    93,
-    1,
-    1050000,
-    12500,
-    50000,
-  ],
-  ["Moon Cat", "MCAT", 972400, 384690, 64.82, 2, 42, 2, 900],
-  [
-    "Lil Pengo",
-    "PENG",
-    764300,
-    295620,
-    42.17,
-    0,
-    420,
-    3,
-    3850000,
-    60000,
-    50000,
-  ],
-  ["Player Pump Player", "PPP", 5480000, 935700, 34.78, 0, 1470, -1],
-  ["Shiba Rider", "RIDE", 387000, 145800, -12.3, 3, 615, 4],
-  ["Giga Frog", "GIGA", 123500, 76500, 24.89, 1, 18, 5],
-  ["Night Cat", "NIGHT", 62400, 24780, 17.5, 0, 8, 6],
-];
-export const coins = rows.map(
-  (
-    [
-      name,
-      t,
-      cap,
-      vol,
-      change,
-      tax,
-      age,
-      art,
-      balance = 0,
-      sold = 0,
-      pending = 0,
-    ],
-    i,
-  ) => ({
-    name,
-    t,
-    cap,
-    vol,
-    change,
-    tax,
-    age,
-    art,
-    balance,
-    sold,
-    pending,
-    i,
-    price: cap / 1e9,
-    ca: "0xaf63c9d42785fe21bd56c3a276e9ab71de0f" + (1463 + i),
-    limit:
-      balance <= 1000
-        ? balance - pending
-        : Math.min((balance - pending) * 0.05, 200000),
-  }),
-);
-export type Coin = (typeof coins)[number];
-export const fmt = (n: number) =>
-    n.toLocaleString("en-US", { maximumFractionDigits: 2 }),
-  short = (n: number) =>
-    "$" + (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : (n / 1000).toFixed(1) + "K");
-export function Mark() {
-  return (
-    <svg width="40" viewBox="0 0 52 40" fill="currentColor">
-      <path
-        fillRule="evenodd"
-        d="M0 38 12 2h8L8 38zm12 0L24 2h8L20 38zm12 0L36 2h5c18 0 11 24-3 24h-2l-4 12zm15-27-2 7c6 0 8-7 2-7"
-      />
-    </svg>
-  );
-}
-export function Avatar({ c, size = 46 }: { c: Coin; size?: number }) {
+export type { Coin } from "./lib/data";
+export const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+export function Avatar({ c, size = 46 }: { c: Pick<Coin, "metadataURI" | "symbol" | "address">; size?: number }) {
+  const src = imageSrc(c.metadataURI);
+  const [failed, setFailed] = useState(false);
+  const flagship = c.symbol?.toUpperCase() === "PPP";
   return (
     <span
       className="avatar"
       style={{
         width: size,
         height: size,
-        backgroundImage: c.art < 0 ? "none" : "url(/avatars.jpg)",
-        backgroundPosition: `${(c.art % 3) * 50}% ${Math.floor(c.art / 3) * 50}%`,
+        backgroundImage: "none",
+        backgroundColor: flagship ? "#0a0c0b" : undefined,
+        position: "relative",
+        overflow: "hidden",
       }}
     >
-      {c.art < 0 && <Mark />}
+      {flagship || !src || failed ? (
+        flagship ? (
+          <img src="/ppp-logo.png" alt="PPP" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+        ) : (
+          <b style={{ fontSize: Math.max(11, size / 3.2) }}>{(c.symbol || "?").slice(0, 3)}</b>
+        )
+      ) : (
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }}
+        />
+      )}
     </span>
   );
 }
-export function Clock({ sell = false }) {
+
+/** Live countdown to a unix timestamp (seconds). Shows "—" when unknown. */
+export function Countdown({ to }: { to?: number }) {
   const [now, set] = useState(Date.now());
   useEffect(() => {
     const id = setInterval(() => set(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  let s = 86400 - ((Math.floor(now / 1000) + (sell ? 19232 : 0)) % 86400);
-  return (
-    <time>
-      {[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
-        .map((n) => String(n).padStart(2, "0"))
-        .join(":")}
-    </time>
-  );
+  if (!to) return <time>—</time>;
+  return <time>{hms(to - now / 1000)}</time>;
 }
+
 export function Tabs({
   items,
   value,
@@ -169,12 +81,7 @@ export function Tabs({
   return (
     <div className="tabs">
       {items.map((s, i) => (
-        <button
-          type="button"
-          key={s}
-          aria-pressed={s === value}
-          onClick={() => on(s)}
-        >
+        <button type="button" key={s} aria-pressed={s === value} onClick={() => on(s)}>
           {icons[i]}
           {s}
         </button>
@@ -182,63 +89,50 @@ export function Tabs({
     </div>
   );
 }
-export function Change({ c }: { c: Coin }) {
+
+export function Change({ c }: { c: Pick<Coin, "change24h"> }) {
+  const ch = c.change24h;
   return (
-    <span className={"change " + (c.change < 0 ? "down" : "")}>
+    <span className={"change " + (ch < 0 ? "down" : "")}>
       <ArrowUpRight size={16} strokeWidth={2.5} />
-      {c.change > 0 ? "+" : ""}
-      {c.change}%
+      {ch > 0 ? "+" : ""}
+      {ch}%
     </span>
   );
 }
+
+const PERIOD_SEC: Record<string, number> = { "15M": 900, "1H": 3600, "4H": 14400, "1D": 86400, ALL: Infinity };
+
+/** Real price chart from Uniswap v4 Swap events (PoolManager logs). */
 export function Graph({
   c,
   period = "",
   market = false,
 }: {
-  c: Coin;
+  c: Pick<Coin, "history" | "priceUsd" | "change24h" | "address">;
   period?: string;
   market?: boolean;
 }) {
   const [hover, set] = useState(-1);
-  let seed =
-    1087 + c.i * 777 + (period.charCodeAt(0) || 0) * 371 + period.length * 15;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const n = period ? 260 : 76,
+  const now = Date.now() / 1000;
+  const windowSec = period ? PERIOD_SEC[period] ?? 86400 : 86400;
+  let pts: Point[] = c.history.filter((p) => p.t === 0 || now - p.t <= windowSec);
+  if (!pts.length) pts = [{ t: 0, p: c.priceUsd }];
+  if (pts.length === 1) pts = [pts[0], { t: now, p: c.priceUsd || pts[0].p }];
+  else pts = [...pts, { t: now, p: c.priceUsd || pts[pts.length - 1].p }];
+  const n = pts.length,
     w = period ? 680 : 140,
     h = period ? 260 : 70;
-  let walk = 0;
-  const raw = Array.from({ length: n }, () => (walk += rand() - 0.5));
-  const values = raw.map((a, i) => {
-    const x = i / (n - 1);
-    return (
-      (c.change < 0 ? -1 : 1) * x +
-      ((a - raw[n - 1] * x) * 1.62) / Math.sqrt(n) +
-      Math.sin(x * 18 + c.i) * 0.065 * Math.sin(Math.PI * x)
-    );
-  });
+  const values = pts.map((p) => p.p);
   const min = Math.min(...values),
-    range = Math.max(...values) - min;
-  const y = (v: number) => h - 6 - ((v - min) / range) * (h - 13),
-    points = values.map((v, i) => `${(i * w) / (n - 1)},${y(v)}`).join(" "),
-    color = c.change < 0 ? "#ff633b" : "var(--green)",
-    id = "fill" + c.t;
-  const duration =
-    (
-      { "15M": 15, "1H": 60, "4H": 240, "1D": 1440, ALL: 10080 } as Record<
-        string,
-        number
-      >
-    )[period] || 1440;
-  const price =
-    c.price *
-    Math.max(
-      0.01,
-      1 +
-        (((values[hover] - values[n - 1]) * Math.abs(c.change)) /
-          (100 + c.change)) *
-          Math.min(1.1, Math.sqrt(duration / 1440)),
-    );
+    max = Math.max(...values);
+  const range = max - min || Math.max(max * 0.02, 1e-18);
+  const y = (v: number) => h - 6 - ((v - min) / range) * (h - 13);
+  const points = values.map((v, i) => `${(i * w) / (n - 1)},${y(v)}`).join(" ");
+  const up = values[n - 1] >= values[0];
+  const color = !up ? "#ff633b" : "var(--green)";
+  const id = "fill" + c.address.slice(2, 12) + (period ? "p" : "s");
+  const hv = hover >= 0 ? pts[Math.min(hover, n - 1)] : undefined;
   return (
     <div
       className={period ? "plot" : "spark"}
@@ -246,15 +140,7 @@ export function Graph({
       onPointerMove={(e) => {
         if (period) {
           const r = e.currentTarget.getBoundingClientRect();
-          set(
-            Math.max(
-              0,
-              Math.min(
-                n - 1,
-                Math.round(((e.clientX - r.left) / r.width) * (n - 1)),
-              ),
-            ),
-          );
+          set(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width) * (n - 1)))));
         }
       }}
     >
@@ -275,80 +161,98 @@ export function Graph({
           vectorEffect="non-scaling-stroke"
         />
         {hover >= 0 && (
-          <line
-            x1={(hover * w) / (n - 1)}
-            x2={(hover * w) / (n - 1)}
-            y2={h}
-            stroke="#999"
-            strokeDasharray="4"
-          />
+          <line x1={(hover * w) / (n - 1)} x2={(hover * w) / (n - 1)} y2={h} stroke="#999" strokeDasharray="4" />
         )}
       </svg>
-      {hover >= 0 && (
+      {hv && (
         <small className="tooltip">
-          ${market ? fmt(price * 1e9) : price.toFixed(9)} ·{" "}
-          {new Date(
-            Date.now() - duration * 60000 * (1 - hover / (n - 1)),
-          ).toLocaleString()}
+          {market ? shortUsd(hv.p * 1e9) : "$" + fmtPrice(hv.p)} ·{" "}
+          {hv.t ? new Date(hv.t * 1000).toLocaleString() : "now"}
         </small>
       )}
     </div>
   );
 }
-export function Home({ rules }: { rules: () => void }) {
+
+function PumpCoins() {
+  return (
+    <div className="pumpCoins" aria-hidden="true">
+      <img src="/ppp-3d-coins.png" alt="" />
+    </div>
+  );
+}
+
+export function Home({
+  rules,
+  coins,
+  ethUsd,
+  loading,
+  error,
+}: {
+  rules: () => void;
+  coins: Coin[];
+  ethUsd: number;
+  loading: boolean;
+  error?: string;
+}) {
   const [sort, sortBy] = useState("Trending"),
     [q, search] = useState(""),
     [list, setList] = useState(false),
-    [stars, save] = useState<string[]>(() =>
-      JSON.parse(localStorage.pppStars || "[]"),
-    );
-  const shown = coins
+    [stars, save] = useState<string[]>(() => {
+      try {
+        return JSON.parse(localStorage.pppStars || "[]");
+      } catch {
+        return [];
+      }
+    });
+  const vault = useVault();
+  const pot = vault.data?.dailyPumpPot;
+  const nextPump = vault.data ? Number(vault.data.nextPumpTime) : 0;
+  const key = (c: Coin) => c.address.toLowerCase();
+  const previewMode = !loading && !error && coins.length === 0;
+  const source: Array<Coin | PreviewCoin> = previewMode ? PREVIEW_COINS : coins;
+  const shown = source
     .filter(
       (c) =>
-        (sort !== "Watchlist" || stars.includes(c.t)) &&
-        `${c.name} $${c.t} ${c.ca}`
-          .toLowerCase()
-          .includes(q.toLowerCase().trim()),
+        (sort !== "Watchlist" || stars.includes(key(c))) &&
+        `${c.name} $${c.symbol} ${c.address}`.toLowerCase().includes(q.toLowerCase().trim()),
     )
     .sort((a, b) =>
       sort === "Newest"
-        ? a.age - b.age
+        ? b.launchedAt - a.launchedAt || Number(b.blockNumber - a.blockNumber)
         : sort === "Volume"
-          ? b.vol - a.vol
-          : a.i - b.i,
+          ? b.vol24hUsd - a.vol24hUsd
+          : b.vol24hUsd - a.vol24hUsd || b.mcapUsd - a.mcapUsd,
     );
   return (
     <>
       <section className="hero">
-        <div className="heroArt" />
-        <div className="relative">
-          <div className="flex items-center gap-3">
-            <Trophy className="accent" size={24} />
-            <h2>24h Community Pump</h2>
-            <button
-              className="timer"
-              onClick={rules}
-              title="Time until next community pump"
-            >
-              <Clock3 size={15} />
-              <Clock />
-            </button>
-          </div>
+        <div className="heroCopy">
+          <p className="pumpEyebrow">24h Community Pump</p>
           <div className="amount">
-            12.846 ETH <span>≈ $32,115.00</span>
+            <b>{pot !== undefined ? fmtEth(pot, 4) : "—"}</b>
+            <em>ETH</em>
+            {pot !== undefined && ethUsd ? <span>≈ ${fmt(toNum(pot) * ethUsd)}</span> : null}
           </div>
-          <p>One community coin gets bought and burned every 24 hours.</p>
-          <div className="flex gap-3 mt-7">
+          <p className="pumpPotNote">{pot !== undefined ? "Today's pot" : "Pot fills on the first swap"}</p>
+          <button className="timer" onClick={rules} title="Time until the next pump">
+            <Clock3 size={14} />
+            {nextPump ? <Countdown to={nextPump} /> : <time>—</time>}
+          </button>
+          <p className="heroLead">20% of swap fees go into today's pot. One community gets pumped every 24 hours.</p>
+          <div className="heroActions">
             <a className="btn primary" href="#launch">
-              <Plus size={19} />
+              <Plus size={18} />
               Launch a coin
             </a>
-            <button className="btn" onClick={rules}>
-              <CircleHelp size={17} />
+            <a className="btn" href="#how">
+              <CircleHelp size={16} />
               How it works
-            </button>
+            </a>
           </div>
+          <p className="pumpMetaLine">Hand-picked daily. Bought and burned.</p>
         </div>
+        <PumpCoins />
       </section>
       <div className="heading">
         <h1>Explore coins</h1>
@@ -364,7 +268,7 @@ export function Home({ rules }: { rules: () => void }) {
             />
           </label>
           <div className="views">
-            {[<LayoutGrid />, <List />].map((icon, i) => (
+            {[<LayoutGrid key="g" />, <List key="l" />].map((icon, i) => (
               <button
                 key={i}
                 title={i ? "List view" : "Grid view"}
@@ -380,65 +284,67 @@ export function Home({ rules }: { rules: () => void }) {
       <div className="filters">
         <Tabs
           items={["Trending", "Newest", "Volume", "Watchlist"]}
-          icons={[<Flame />, <Clock3 />, <ChartNoAxesColumn />, <Star />]}
+          icons={[<Flame key="f" />, <Clock3 key="c" />, <ChartNoAxesColumn key="v" />, <Star key="s" />]}
           value={sort}
           on={sortBy}
         />
-        <a className="external" target="_blank" href="https://gmgn.ai/">
-          Trade on GMGN <ArrowUpRight size={17} />
-        </a>
       </div>
+      {previewMode && shown.length > 0 && (
+        <p className="previewNote">Preview coins. Example data, not live trading. They go away when a real coin launches.</p>
+      )}
       <div className={list ? "cards listing" : "cards"}>
         {shown.map((c) => {
-          const star = stars.includes(c.t);
+          const star = stars.includes(key(c));
+          const preview = "preview" in c && c.preview;
           return (
-            <article className="coin" key={c.t}>
-              <div className="identity">
-                <Avatar c={c} />
+            <article className={"coin" + (preview ? " previewCoin" : "")} key={c.address}>
+              <div className="coinHead">
+                <Avatar c={c} size={44} />
                 <div className="min-w-0">
-                  <a className="coinlink" href={"#token/" + c.t}>
+                  <a className="coinlink" href={(preview ? "#coin/" : "#token/") + c.address}>
                     {c.name}
                   </a>
                   <small>
-                    ${c.t} <i>·</i>{" "}
-                    {c.age < 60
-                      ? c.age + "m"
-                      : c.age < 1440
-                        ? Math.floor(c.age / 60) + "h"
-                        : "1d"}{" "}
-                    ago
+                    ${c.symbol}
+                    {preview ? <span className="previewPill">Preview</span> : <><i>·</i>{ageLabel(c.launchedAt)}</>}
                   </small>
                 </div>
-              </div>
-              <button
-                className={"star " + (star ? "accent" : "")}
-                aria-pressed={star}
-                title={star ? "Remove from watchlist" : "Add to watchlist"}
-                onClick={() => {
-                  const next = star
-                    ? stars.filter((t) => t !== c.t)
-                    : [...stars, c.t];
-                  save(next);
-                  localStorage.pppStars = JSON.stringify(next);
-                }}
-              >
-                <Star size={18} fill={star ? "currentColor" : "none"} />
-              </button>
-              <div className="mid">
-                <div>
-                  <small>Market cap</small>
-                  <strong>{short(c.cap)}</strong>
-                  <Change c={c} />
-                </div>
                 <Graph c={c} />
+                <button
+                  className={"star " + (star ? "accent" : "")}
+                  aria-pressed={star}
+                  title={star ? "Remove from watchlist" : "Add to watchlist"}
+                  onClick={() => {
+                    const next = star ? stars.filter((t) => t !== key(c)) : [...stars, key(c)];
+                    save(next);
+                    localStorage.pppStars = JSON.stringify(next);
+                  }}
+                >
+                  <Star size={18} fill={star ? "currentColor" : "none"} />
+                </button>
               </div>
+              <div className="coinMetric">
+                <strong>{shortUsd(c.mcapUsd)}</strong>
+                <span className={"changePill " + (c.change24h < 0 ? "down" : "")}>
+                  {c.change24h > 0 ? "+" : ""}
+                  {c.change24h}%
+                </span>
+              </div>
+              {"description" in c && c.description ? <p className="coinDesc">{c.description}</p> : null}
               <div className="coinFoot">
                 <span>
-                  24h vol <b>{short(c.vol)}</b>
+                  Vol <b>{shortUsd(c.vol24hUsd)}</b>
+                </span>
+                {preview ? (
+                  <span>
+                    <b>{c.holders}</b> holders
+                  </span>
+                ) : null}
+                <span>
+                  <b>{c.taxMode ? c.creatorTaxBps / 100 + "%" : "0%"}</b> tax
                 </span>
                 <span>
-                  <LockKeyhole size={13} />
-                  Locked LP
+                  <b>10%</b> cap
                 </span>
               </div>
             </article>
@@ -446,19 +352,48 @@ export function Home({ rules }: { rules: () => void }) {
         })}
       </div>
       {!shown.length && (
-        <div className="panel text-center">
-          {q
-            ? "No matching coins."
-            : "Star a coin to add it to your watchlist."}
-          <button
-            className="accent mx-auto mt-4 flex"
-            onClick={() => {
-              search("");
-              sortBy("Trending");
-            }}
-          >
-            View trending <ChevronRight size={18} />
-          </button>
+        <div className="emptyState">
+          <span className="emptyIcon" aria-hidden="true">
+            <Coins size={22} strokeWidth={1.7} />
+          </span>
+          <h2>
+            {loading
+              ? "Loading coins"
+              : error
+                ? "Could not load coins"
+                : q
+                  ? "No matching coins"
+                  : sort === "Watchlist"
+                    ? "Watchlist is empty"
+                    : "No coins launched yet"}
+          </h2>
+          <p>
+            {loading
+              ? "Checking Robinhood Chain."
+              : error
+                ? error
+                : q
+                  ? "Try another name, ticker, or address."
+                  : sort === "Watchlist"
+                    ? "Star a coin to save it here."
+                    : "Launch the first one."}
+          </p>
+          {!loading && !error && !q && sort !== "Watchlist" ? (
+            <a className="btn primary" href="#launch">
+              <Plus size={16} />
+              Launch the first coin
+            </a>
+          ) : !loading && (q || sort === "Watchlist") ? (
+            <button
+              className="btn"
+              onClick={() => {
+                search("");
+                sortBy("Trending");
+              }}
+            >
+              View trending <ChevronRight size={16} />
+            </button>
+          ) : null}
         </div>
       )}
     </>
