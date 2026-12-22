@@ -75,7 +75,7 @@ ppp/                             ← Qhawe-ma/ppp repository root
 ├── vite.config.ts
 ├── tsconfig.json
 ├── .env.example               ← website settings template (VITE_PPP_* addresses)
-├── public/                    ← ppp-logo.png, favicons (#CCFF00), pump.jpg, avatars.jpg
+├── public/                    ← ppp-logo.png, favicons (#CCFF00), avatars.jpg
 └── src/                       ← website v2 (Vite + React 19 + TypeScript + Tailwind 4 + wagmi/viem)
     ├── App.tsx                ← routes (#explore, #launch, #token/<address>, #profile, #fees): token page, launch, profile
     ├── Market.tsx             ← Explore grid/list, 24h Community Pump hero, PPP logo, avatars, real price charts

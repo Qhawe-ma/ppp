@@ -85,7 +85,6 @@ p {
 .nav,
 nav,
 .brand,
-.network,
 .timer,
 .heading,
 .filters,
@@ -194,21 +193,8 @@ nav .active:after {
   height: 2px;
   width: 100%;
 }
-.network {
-  margin-left: auto;
-  gap: 10px;
-  font-size: 13px;
-  color: #e2e4e3;
-  font-weight: 500;
-}
-.network i {
-  background: var(--green);
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px #19e47c12;
-}
 .wallet {
+  margin-left: auto;
   height: 40px;
   padding: 0 19px;
   font-size: 13.5px;
@@ -221,67 +207,160 @@ main {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  border-radius: 22px;
-  border: 1px solid #303529;
-  background:
-    radial-gradient(ellipse at 62% 115%, #202d0a, transparent 61%),
-    linear-gradient(108deg, #13170e, #080b06 54%, #0b1006);
-  padding: 40px 4%;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(250px, 0.88fr);
   align-items: center;
+  gap: 28px;
+  padding: 36px 40px;
+  border-radius: 20px;
+  border: 1px solid #1c1f1c;
+  background:
+    radial-gradient(circle at 82% 48%, rgba(204, 255, 0, 0.08), transparent 38%),
+    linear-gradient(180deg, #0e100d 0%, #0b0c0d 100%);
 }
-.heroArt {
+.hero::before {
+  content: "";
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 52%;
-  background: url("/pump.jpg") center center/100% 105% no-repeat;
-  mix-blend-mode: screen;
-  mask-image: linear-gradient(to right, transparent, #000 20%);
-  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse at 78% 50%, #000 8%, transparent 70%);
+  z-index: 0;
 }
-.hero h2 {
-  font-size: 21px;
-  letter-spacing: -0.035em;
+.heroCopy,
+.pumpDial {
+  position: relative;
+  z-index: 1;
+}
+.pumpKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid #2a2d28;
+  border-radius: 999px;
+  background: #111310;
+  color: #d5d9d0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+}
+.pumpKicker i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ccff00;
+  box-shadow: 0 0 0 4px rgba(204, 255, 0, 0.12);
+  animation: pumpPulse 2.4s ease-in-out infinite;
 }
 .timer {
   gap: 6px;
-  padding: 5px 10px;
-  background: #ffffff0a;
-  border: 1px solid #ffffff1f;
-  border-radius: 24px;
+  padding: 6px 11px;
+  background: #111310;
+  border: 1px solid #2a2d28;
+  border-radius: 999px;
   font-size: 12.5px;
   color: #ecede9;
   font-weight: 500;
-  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
 }
 .timer svg {
   color: var(--accent);
 }
 .amount {
-  font-size: clamp(46px, 4.55vw, 64px);
-  font-weight: 550;
-  line-height: 1.17;
+  font-size: clamp(44px, 4.4vw, 60px);
+  font-weight: 560;
+  line-height: 1.12;
   letter-spacing: -0.06em;
-  margin: 17px 0 6px;
+  margin: 18px 0 12px;
+  font-variant-numeric: tabular-nums;
 }
 .amount span {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 450;
-  color: #acb1a6;
+  color: #9ea39a;
   letter-spacing: -0.03em;
-  margin-left: 6px;
+  margin-left: 8px;
   vertical-align: middle;
 }
 .hero p {
-  color: #bcc0b7;
+  color: #b4b8b0;
   font-size: 15px;
+  max-width: 38ch;
+  margin: 14px 0 0;
+}
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
 }
 .hero .btn:not(.primary) {
-  border-color: #55594f;
-  background: #ffffff03;
+  border-color: #2f332e;
+  background: #111310;
 }
 .hero .btn:not(.primary):hover {
-  background: #ffffff12;
+  background: #181b17;
+}
+.pumpMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pumpMeta span {
+  border: 1px solid #242724;
+  background: #101210;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #b7bbb4;
+}
+.pumpDial {
+  width: min(100%, 340px);
+  aspect-ratio: 1;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+}
+.pumpDial svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pumpDial img {
+  position: absolute;
+  width: 38%;
+  height: 38%;
+  object-fit: contain;
+}
+.pumpArc {
+  transition: stroke-dashoffset 0.9s linear;
+}
+.pumpDialPulse {
+  filter: drop-shadow(0 0 6px rgba(204, 255, 0, 0.55));
+  animation: pumpPulse 1.8s ease-in-out infinite;
+}
+@keyframes pumpPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pumpKicker i,
+  .pumpDialPulse,
+  .pumpArc {
+    animation: none;
+    transition: none;
+  }
 }
 .heading {
   margin: 36px 0 17px;
@@ -680,7 +759,7 @@ dialog::backdrop {
     gap: 9px;
   }
   .hero {
-    padding: 34px 3.5%;
+    padding: 30px 28px;
   }
   .hero p {
     font-size: 14px;
@@ -700,19 +779,12 @@ dialog::backdrop {
   .cards:not(.listing) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .network {
-    font-size: 0;
-    gap: 0;
-  }
-  .heroArt {
-    width: 50%;
-    background-size: cover;
-  }
-  .hero p {
-    max-width: 390px;
-  }
   .hero {
     padding: 28px;
+    gap: 18px;
+  }
+  .hero p {
+    max-width: 36ch;
   }
   .panel {
     padding: 19px;
@@ -733,8 +805,8 @@ dialog::backdrop {
   .amount span {
     font-size: 15px;
   }
-  .hero h2 {
-    font-size: 18px;
+  .pumpDial {
+    width: min(100%, 300px);
   }
 }
 @media (max-width: 800px) {
@@ -760,11 +832,6 @@ dialog::backdrop {
     height: 46px;
     font-size: 13px;
   }
-  .network {
-    font-size: 12px;
-    gap: 9px;
-    margin-right: 18px;
-  }
   .wallet {
     height: 36px;
     font-size: 12px;
@@ -774,22 +841,19 @@ dialog::backdrop {
     padding-top: 22px;
   }
   .hero {
-    padding: 24px;
-  }
-  .heroArt {
-    width: 48%;
-    background-size: 115% auto;
-    mask-image: linear-gradient(90deg, transparent, black 35%);
+    grid-template-columns: 1fr;
+    padding: 24px 20px 18px;
+    gap: 8px;
   }
   .amount {
     font-size: 40px;
   }
   .amount span {
     display: block;
-    margin: 4px 0;
+    margin: 4px 0 0;
   }
   .hero p {
-    max-width: 310px;
+    max-width: none;
     font-size: 13px;
   }
   .hero .btn {
@@ -798,13 +862,14 @@ dialog::backdrop {
     padding: 0 16px;
     gap: 6px;
   }
-  .hero h2 {
-    font-size: 16px;
-  }
   .timer {
     font-size: 11px;
     margin: 0;
-    padding: 4px 7px;
+    padding: 4px 8px;
+  }
+  .pumpDial {
+    width: min(280px, 78vw);
+    margin: 10px auto 0;
   }
   .cards:not(.listing) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -848,50 +913,28 @@ dialog::backdrop {
   }
 }
 @media (max-width: 600px) {
-  .network {
-    font-size: 0;
-    gap: 0;
-  }
   .hero {
-    padding: 22px 18px;
+    padding: 22px 18px 16px;
     border-radius: 17px;
   }
-  .heroArt {
-    width: 55%;
-    background-size: 130% auto;
-    background-position: 40% 42%;
-    mask-image: linear-gradient(90deg, transparent, #000 38%);
-  }
-  .hero h2 {
-    font-size: 15px;
-  }
-  .hero .relative > div:first-child {
-    gap: 6px;
-    flex-wrap: wrap;
-    max-width: 200px;
-  }
-  .hero .relative > div:first-child > svg {
-    width: 18px;
-  }
-  .timer {
-    order: 3;
-    margin-right: 50px;
-  }
   .amount {
-    font-size: clamp(27px, 7.5vw, 38px);
-    margin: 12px 0 0;
+    font-size: clamp(30px, 8vw, 38px);
+    margin: 14px 0 10px;
   }
   .amount span {
     font-size: 14px;
   }
   .hero p {
-    display: none;
+    font-size: 13px;
   }
   .hero .btn {
     padding: 0 14px;
   }
-  .hero .relative > div:last-child {
-    margin-top: 20px;
+  .heroActions {
+    margin-top: 18px;
+  }
+  .pumpDial {
+    width: min(248px, 74vw);
   }
   .heading {
     flex-wrap: wrap;
@@ -998,7 +1041,7 @@ dialog::backdrop {
 }
 @media (max-width: 390px) {
   .hero {
-    padding: 18px 13px;
+    padding: 18px 14px 14px;
   }
   .hero .btn {
     font-size: 11px;
@@ -1011,11 +1054,8 @@ dialog::backdrop {
   nav {
     gap: 17px;
   }
-  .heroArt {
-    background-position: 37% 38%;
-  }
-  .hero h2 {
-    font-size: 14px;
+  .pumpDial {
+    width: min(220px, 72vw);
   }
   .star {
     right: 8px;

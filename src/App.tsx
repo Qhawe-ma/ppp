@@ -1097,10 +1097,6 @@ export default function App() {
               </a>
             ))}
           </nav>
-          <span className="network" title="Mainnet · Chain ID 4663">
-            <i />
-            Robinhood Chain
-          </span>
           <button className="btn primary wallet" onClick={connect}>
             <Wallet size={17} />
             {isConnected && address ? shortAddr(address) : "Connect wallet"}
