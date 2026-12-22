@@ -165,10 +165,10 @@ export function Graph({
 }
 
 const PUMP_WINDOW_SEC = 24 * 60 * 60;
-const DIAL_R = 132;
+const DIAL_R = 128;
 const DIAL_C = 2 * Math.PI * DIAL_R;
 
-function PumpDial({ nextPump }: { nextPump?: number }) {
+function usePumpClock(nextPump?: number) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -176,11 +176,15 @@ function PumpDial({ nextPump }: { nextPump?: number }) {
   }, []);
   const remaining = nextPump ? Math.max(0, nextPump - now / 1000) : undefined;
   const progress = remaining === undefined ? 0 : Math.min(1, Math.max(0, 1 - remaining / PUMP_WINDOW_SEC));
-  const ticks = Array.from({ length: 60 }, (_, i) => {
-    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
-    const major = i % 5 === 0;
-    const inner = major ? 148 : 154;
-    const outer = 164;
+  return { remaining, progress };
+}
+
+function PumpDial({ progress, live }: { progress: number; live: boolean }) {
+  const ticks = Array.from({ length: 72 }, (_, i) => {
+    const a = (i / 72) * Math.PI * 2 - Math.PI / 2;
+    const major = i % 6 === 0;
+    const inner = major ? 150 : 156;
+    const outer = 166;
     return {
       x1: 180 + Math.cos(a) * inner,
       y1: 180 + Math.sin(a) * inner,
@@ -193,50 +197,49 @@ function PumpDial({ nextPump }: { nextPump?: number }) {
   return (
     <div className="pumpDial" aria-hidden="true">
       <svg viewBox="0 0 360 360">
-        <defs>
-          <radialGradient id="pumpGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#CCFF00" stopOpacity="0.2" />
-            <stop offset="48%" stopColor="#CCFF00" stopOpacity="0.05" />
-            <stop offset="100%" stopColor="#CCFF00" stopOpacity="0" />
-          </radialGradient>
-          <pattern id="pumpDots" width="10" height="10" patternUnits="userSpaceOnUse">
-            <circle cx="1.1" cy="1.1" r="0.7" fill="#CCFF00" fillOpacity="0.16" />
-          </pattern>
-          <radialGradient id="pumpDotFade" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#fff" stopOpacity="0.9" />
-            <stop offset="62%" stopColor="#fff" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
-          </radialGradient>
-          <mask id="pumpDotMask">
-            <rect width="360" height="360" fill="url(#pumpDotFade)" />
-          </mask>
-        </defs>
-        <circle cx="180" cy="180" r="168" fill="url(#pumpGlow)" />
-        <circle cx="180" cy="180" r="168" fill="url(#pumpDots)" mask="url(#pumpDotMask)" />
-        <circle cx="180" cy="180" r="164" fill="none" stroke="#2a2d28" strokeWidth="1" />
-        <circle cx="180" cy="180" r="142" fill="none" stroke="#232622" strokeWidth="1" />
-        <circle cx="180" cy="180" r="118" fill="none" stroke="#1d201c" strokeWidth="1" />
-        <circle cx="180" cy="180" r="96" fill="none" stroke="#CCFF00" strokeOpacity="0.18" strokeWidth="1" />
-        {ticks.map((t, i) => (
-          <line
-            key={i}
-            x1={t.x1}
-            y1={t.y1}
-            x2={t.x2}
-            y2={t.y2}
-            stroke={t.major ? "#CCFF00" : "#3a3e38"}
-            strokeOpacity={t.major ? 0.55 : 0.7}
-            strokeWidth={t.major ? 1.4 : 1}
+        <circle className="pumpBreath" cx="180" cy="180" r="78" fill="#CCFF00" />
+        <g className="orbit orbitA">
+          <circle cx="180" cy="180" r="168" fill="none" stroke="#2a2e2a" strokeWidth="1" />
+          <circle
+            cx="180"
+            cy="180"
+            r="168"
+            fill="none"
+            stroke="#CCFF00"
+            strokeOpacity="0.55"
+            strokeWidth="1"
+            strokeDasharray="18 86"
           />
-        ))}
-        <circle
-          cx="180"
-          cy="180"
-          r={DIAL_R}
-          fill="none"
-          stroke="#1a1c19"
-          strokeWidth="3.5"
-        />
+        </g>
+        <g className="orbit orbitB">
+          <circle cx="180" cy="180" r="146" fill="none" stroke="#232723" strokeWidth="1" />
+          <circle
+            cx="180"
+            cy="180"
+            r="146"
+            fill="none"
+            stroke="#8d9388"
+            strokeOpacity="0.55"
+            strokeWidth="1"
+            strokeDasharray="2 10"
+          />
+        </g>
+        <g className="orbit orbitC">
+          {ticks.map((t, i) => (
+            <line
+              key={i}
+              x1={t.x1}
+              y1={t.y1}
+              x2={t.x2}
+              y2={t.y2}
+              stroke={t.major ? "#CCFF00" : "#3c413b"}
+              strokeOpacity={t.major ? 0.7 : 0.85}
+              strokeWidth={t.major ? 1.25 : 0.8}
+            />
+          ))}
+        </g>
+        <circle cx="180" cy="180" r="112" fill="none" stroke="#1c201c" strokeWidth="1" />
+        <circle cx="180" cy="180" r={DIAL_R} fill="none" stroke="#171a17" strokeWidth="2" />
         <circle
           className="pumpArc"
           cx="180"
@@ -244,20 +247,14 @@ function PumpDial({ nextPump }: { nextPump?: number }) {
           r={DIAL_R}
           fill="none"
           stroke="#CCFF00"
-          strokeWidth="3.5"
+          strokeWidth="2"
           strokeLinecap="round"
           strokeDasharray={DIAL_C}
           strokeDashoffset={DIAL_C * (1 - progress)}
           transform="rotate(-90 180 180)"
         />
-        {remaining !== undefined && (
-          <circle
-            className="pumpDialPulse"
-            cx={180 + Math.cos(tip) * DIAL_R}
-            cy={180 + Math.sin(tip) * DIAL_R}
-            r="4.2"
-            fill="#CCFF00"
-          />
+        {live && (
+          <circle className="pumpDialPulse" cx={180 + Math.cos(tip) * DIAL_R} cy={180 + Math.sin(tip) * DIAL_R} r="3.2" fill="#CCFF00" />
         )}
       </svg>
       <img src="/ppp-logo.png" alt="" />
@@ -291,6 +288,7 @@ export function Home({
   const vault = useVault();
   const pot = vault.data?.dailyPumpPot;
   const nextPump = vault.data ? Number(vault.data.nextPumpTime) : 0;
+  const clock = usePumpClock(nextPump || undefined);
   const key = (c: Coin) => c.address.toLowerCase();
   const shown = coins
     .filter(
@@ -307,38 +305,50 @@ export function Home({
     );
   return (
     <>
-      <section className="hero">
+      <section
+        className="hero"
+        onMouseMove={(e) => {
+          if (window.matchMedia("(prefers-reduced-motion: reduce), (hover: none)").matches) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.style.setProperty("--px", String((e.clientX - r.left) / r.width - 0.5));
+          e.currentTarget.style.setProperty("--py", String((e.clientY - r.top) / r.height - 0.5));
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.setProperty("--px", "0");
+          e.currentTarget.style.setProperty("--py", "0");
+        }}
+      >
         <div className="heroCopy">
-          <div className="pumpKicker">
-            <i />
-            24H COMMUNITY PUMP
-          </div>
+          <p className="pumpEyebrow">24h Community Pump</p>
           <div className="amount">
             {pot !== undefined ? fmtEth(pot, 4) + " ETH" : "— ETH"}{" "}
             <span>{pot !== undefined && ethUsd ? "≈ $" + fmt(toNum(pot) * ethUsd) : ""}</span>
           </div>
-          <button className="timer" onClick={rules} title="Time until next community pump">
-            <Clock3 size={15} />
-            <Countdown to={nextPump || undefined} />
-          </button>
-          <p>The 20% fee pool is hand-picked daily for the strongest organic community.</p>
+        </div>
+        <PumpDial progress={clock.progress} live={clock.remaining !== undefined} />
+        <div className="heroRest">
+          <div className="pumpTelemetry">
+            <div className="pumpTrack" aria-hidden="true">
+              <i style={{ width: `${clock.progress * 100}%` }} />
+            </div>
+            <button className="timer" onClick={rules} title="Time until next community pump">
+              <Clock3 size={14} />
+              <Countdown to={nextPump || undefined} />
+            </button>
+          </div>
+          <p className="heroLead">Hand-picked daily for the strongest organic community.</p>
           <div className="heroActions">
             <a className="btn primary" href="#launch">
-              <Plus size={19} />
+              <Plus size={18} />
               Launch a coin
             </a>
             <button className="btn" onClick={rules}>
-              <CircleHelp size={17} />
+              <CircleHelp size={16} />
               How it works
             </button>
           </div>
-          <div className="pumpMeta">
-            <span>20% of swap fees</span>
-            <span>Hand-picked daily</span>
-            <span>Buy and burn</span>
-          </div>
+          <p className="pumpMetaLine">20% swap fees · Hand-picked daily · Buy & burn</p>
         </div>
-        <PumpDial nextPump={nextPump || undefined} />
       </section>
       <div className="heading">
         <h1>Explore coins</h1>

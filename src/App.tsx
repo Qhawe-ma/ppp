@@ -1,5 +1,17 @@
-import { useState, useEffect, useRef, useMemo, type ReactNode } from "react";
-import { Wallet, ArrowUpRight, Copy, X, ChevronLeft, LockKeyhole, ExternalLink } from "lucide-react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, type ReactNode } from "react";
+import {
+  Wallet,
+  ArrowUpRight,
+  Copy,
+  X,
+  ChevronLeft,
+  LockKeyhole,
+  ExternalLink,
+  Compass,
+  Plus,
+  UserRound,
+  Receipt,
+} from "lucide-react";
 import {
   useAccount,
   useBalance,
@@ -45,6 +57,68 @@ import {
   taxModeLabel,
   toNum,
 } from "./lib/format";
+
+const NAV_ICONS = {
+  explore: Compass,
+  launch: Plus,
+  profile: UserRound,
+  fees: Receipt,
+} as const;
+
+function HeaderNav({
+  items,
+  active,
+  className,
+  icons = false,
+}: {
+  items: [string, string][];
+  active: string;
+  className: string;
+  icons?: boolean;
+}) {
+  const navRef = useRef<HTMLElement>(null);
+  const [indicator, setIndicator] = useState({ x: 0, w: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const measure = () => {
+      const current = nav.querySelector<HTMLElement>(`[data-nav="${active}"]`);
+      if (!current) return;
+      setIndicator({ x: current.offsetLeft, w: current.offsetWidth, ready: true });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(nav);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [active, items]);
+
+  return (
+    <nav ref={navRef} className={className} aria-label="Primary">
+      <span
+        className="navIndicator"
+        style={{
+          width: indicator.w,
+          transform: `translateX(${indicator.x}px)`,
+          opacity: indicator.ready ? 1 : 0,
+        }}
+      />
+      {items.map(([k, v]) => {
+        const Icon = NAV_ICONS[k as keyof typeof NAV_ICONS];
+        return (
+          <a key={k} href={"#" + k} data-nav={k} className={active === k ? "active" : ""}>
+            {icons && Icon ? <Icon size={18} /> : null}
+            {v}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
 
 function Stat({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -1063,6 +1137,13 @@ export default function App() {
     return coins.find((c) => c.address.toLowerCase() === k);
   }, [page, key, coins]);
   const tab = page === "fees" ? "Creator fees" : key === "launched" ? "Coins launched" : "Holdings";
+  const navItems: [string, string][] = [
+    ["explore", "Explore"],
+    ["launch", "Launch"],
+    ...(isConnected ? ([["profile", "Profile"]] as [string, string][]) : []),
+    ["fees", "Creator fees"],
+  ];
+  const mobileNavItems: [string, string][] = navItems.map(([k, v]) => [k, k === "fees" ? "Fees" : v]);
 
   async function doConnect() {
     setWalletErr("");
@@ -1082,23 +1163,12 @@ export default function App() {
       <header>
         <div className="wrap nav">
           <a href="#explore" className="brand">
-            <img src="/ppp-logo.png" alt="PPP" className="brandLogo" width={40} height={40} />
+            <img src="/ppp-logo.png" alt="PPP" className="brandLogo" width={36} height={36} />
             PPP
           </a>
-          <nav>
-            {[
-              ["explore", "Explore"],
-              ["launch", "Launch"],
-              ...(isConnected ? [["profile", "Profile"]] : []),
-              ["fees", "Creator fees"],
-            ].map(([k, v]) => (
-              <a key={k} href={"#" + k} className={active === k ? "active" : ""}>
-                {v}
-              </a>
-            ))}
-          </nav>
+          <HeaderNav className="navCapsule" active={active} items={navItems} />
           <button className="btn primary wallet" onClick={connect}>
-            <Wallet size={17} />
+            <Wallet size={16} />
             {isConnected && address ? shortAddr(address) : "Connect wallet"}
           </button>
         </div>
@@ -1133,6 +1203,7 @@ export default function App() {
           />
         )}
       </main>
+      <HeaderNav className="tabBar" active={active} items={mobileNavItems} icons />
       <footer className="wrap between flex-wrap">
         <span>PPP · Player Pump Player &nbsp; / &nbsp; Robinhood Chain · 4663 · ETH · Uniswap v4</span>
         <span>

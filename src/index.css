@@ -143,189 +143,254 @@ nav,
 }
 .external:hover,
 footer button:hover,
-nav a:hover,
 .muted:hover,
 .star:hover {
   color: var(--accent);
 }
+.navCapsule a:hover,
+.tabBar a:hover {
+  color: #f3f5f1;
+}
+.navCapsule a.active:hover,
+.tabBar a.active:hover {
+  color: #09090b;
+}
 header {
-  border-bottom: 1px solid #202223;
-  background: #040505;
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 20;
+  background: rgba(6, 7, 8, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 .nav {
-  height: 76px;
-  gap: 26px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 68px;
+  gap: 16px;
 }
 .brand {
-  font-size: 27px;
-  font-style: italic;
-  font-weight: 900;
-  letter-spacing: -0.075em;
-  gap: 8px;
+  justify-self: start;
+  font-size: 22px;
+  font-style: normal;
+  font-weight: 720;
+  letter-spacing: -0.03em;
+  gap: 9px;
 }
-.brand svg {
-  color: var(--accent);
+.brandLogo {
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-nav {
-  margin-left: 28px;
-  gap: 34px;
-  height: 100%;
+.brand:hover .brandLogo {
+  transform: rotate(-8deg) scale(1.06);
 }
-nav a {
-  height: 100%;
-  display: grid;
-  align-items: center;
-  color: #a9adaf;
-  font-weight: 550;
+.navCapsule,
+.tabBar {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 999px;
 }
-nav .active {
-  color: var(--accent);
+.navCapsule a,
+.tabBar a {
+  position: relative;
+  z-index: 1;
+  height: 34px;
+  padding: 0 14px;
+  display: grid;
+  place-items: center;
+  color: #9aa09a;
+  font-weight: 550;
+  font-size: 13.5px;
+  letter-spacing: -0.02em;
+  border-radius: 999px;
+  transition: color 0.2s ease;
 }
-nav .active:after {
-  content: "";
+.navCapsule a.active,
+.tabBar a.active {
+  color: #09090b;
+}
+.navIndicator {
   position: absolute;
-  bottom: -1px;
-  background: currentColor;
-  height: 2px;
-  width: 100%;
+  top: 4px;
+  left: 0;
+  height: 34px;
+  border-radius: 999px;
+  background: #ccff00;
+  transition:
+    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+  pointer-events: none;
 }
 .wallet {
-  margin-left: auto;
-  height: 40px;
-  padding: 0 19px;
-  font-size: 13.5px;
+  justify-self: end;
+  margin-left: 0;
+  height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+  border-color: rgba(204, 255, 0, 0.18);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+}
+.wallet:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(204, 255, 0, 0.12);
+}
+.wallet:active,
+.btn:active {
+  transform: scale(0.98);
+}
+.tabBar {
+  display: none;
 }
 main {
   padding-top: 32px;
   min-height: 70vh;
 }
 .hero {
+  --px: 0;
+  --py: 0;
   position: relative;
   overflow: hidden;
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(250px, 0.88fr);
+  grid-template-columns: minmax(0, 1fr) 260px;
+  grid-template-areas:
+    "copy dial"
+    "rest dial";
   align-items: center;
-  gap: 28px;
-  padding: 36px 40px;
-  border-radius: 20px;
-  border: 1px solid #1c1f1c;
-  background:
-    radial-gradient(circle at 82% 48%, rgba(204, 255, 0, 0.08), transparent 38%),
-    linear-gradient(180deg, #0e100d 0%, #0b0c0d 100%);
+  column-gap: 28px;
+  row-gap: 14px;
+  padding: 26px 30px 22px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, #0e1011 0%, #090a0b 100%);
 }
-.hero::before {
+.hero::after {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: -28%;
+  width: 26%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(204, 255, 0, 0.9), transparent);
+  animation: heroBeam 8s linear infinite;
   pointer-events: none;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(ellipse at 78% 50%, #000 8%, transparent 70%);
-  z-index: 0;
+}
+.heroCopy {
+  grid-area: copy;
+}
+.heroRest {
+  grid-area: rest;
+  display: grid;
+  gap: 12px;
+}
+.pumpDial {
+  grid-area: dial;
 }
 .heroCopy,
-.pumpDial {
+.heroRest,
+.pumpDial,
+.pumpTelemetry,
+.heroLead,
+.heroActions,
+.pumpMetaLine {
   position: relative;
   z-index: 1;
 }
-.pumpKicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid #2a2d28;
-  border-radius: 999px;
-  background: #111310;
-  color: #d5d9d0;
-  font-size: 11px;
+.pumpEyebrow {
+  margin: 0;
+  color: #ccff00;
+  font-size: 12px;
   font-weight: 650;
-  letter-spacing: 0.14em;
-}
-.pumpKicker i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ccff00;
-  box-shadow: 0 0 0 4px rgba(204, 255, 0, 0.12);
-  animation: pumpPulse 2.4s ease-in-out infinite;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 .timer {
   gap: 6px;
-  padding: 6px 11px;
-  background: #111310;
-  border: 1px solid #2a2d28;
-  border-radius: 999px;
-  font-size: 12.5px;
-  color: #ecede9;
-  font-weight: 500;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-size: 13px;
+  color: #d7dbd4;
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
 .timer svg {
   color: var(--accent);
 }
 .amount {
-  font-size: clamp(44px, 4.4vw, 60px);
+  font-size: clamp(42px, 4.3vw, 58px);
   font-weight: 560;
-  line-height: 1.12;
-  letter-spacing: -0.06em;
-  margin: 18px 0 12px;
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  margin: 10px 0 0;
   font-variant-numeric: tabular-nums;
 }
 .amount span {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 450;
-  color: #9ea39a;
+  color: #8f958c;
   letter-spacing: -0.03em;
   margin-left: 8px;
   vertical-align: middle;
 }
-.hero p {
-  color: #b4b8b0;
-  font-size: 15px;
-  max-width: 38ch;
-  margin: 14px 0 0;
+.pumpTelemetry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pumpTrack {
+  flex: 1;
+  height: 2px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.pumpTrack i {
+  display: block;
+  height: 100%;
+  background: #ccff00;
+  transition: width 0.9s linear;
+}
+.heroLead,
+.pumpMetaLine {
+  margin: 0;
+  color: #9aa096;
+  font-size: 14px;
 }
 .heroActions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 22px;
+}
+.hero .btn {
+  height: 42px;
 }
 .hero .btn:not(.primary) {
-  border-color: #2f332e;
-  background: #111310;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: transparent;
 }
 .hero .btn:not(.primary):hover {
-  background: #181b17;
-}
-.pumpMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-.pumpMeta span {
-  border: 1px solid #242724;
-  background: #101210;
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: #b7bbb4;
+  background: rgba(255, 255, 255, 0.04);
 }
 .pumpDial {
-  width: min(100%, 340px);
+  width: 260px;
   aspect-ratio: 1;
   margin-left: auto;
   display: grid;
   place-items: center;
+  transform: translate3d(calc(var(--px) * 10px), calc(var(--py) * 8px), 0);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .pumpDial svg {
   width: 100%;
@@ -334,16 +399,73 @@ main {
 }
 .pumpDial img {
   position: absolute;
-  width: 38%;
-  height: 38%;
+  width: 36%;
+  height: 36%;
   object-fit: contain;
+}
+.orbit {
+  transform-origin: 180px 180px;
+  transform-box: view-box;
+}
+.orbitA {
+  animation: spin 52s linear infinite;
+}
+.orbitB {
+  animation: spinRev 74s linear infinite;
+}
+.orbitC {
+  animation: spin 96s linear infinite;
+}
+.pumpBreath {
+  opacity: 0.045;
+  animation: pumpBreath 3.6s ease-in-out infinite;
 }
 .pumpArc {
   transition: stroke-dashoffset 0.9s linear;
 }
 .pumpDialPulse {
-  filter: drop-shadow(0 0 6px rgba(204, 255, 0, 0.55));
   animation: pumpPulse 1.8s ease-in-out infinite;
+}
+.heroCopy,
+.pumpTelemetry,
+.heroLead,
+.heroActions,
+.pumpMetaLine {
+  animation: heroIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.pumpTelemetry {
+  animation-delay: 0.06s;
+}
+.heroLead {
+  animation-delay: 0.1s;
+}
+.heroActions {
+  animation-delay: 0.14s;
+}
+.pumpMetaLine {
+  animation-delay: 0.18s;
+}
+.pumpDial {
+  animation-delay: 0.08s;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes spinRev {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes pumpBreath {
+  0%,
+  100% {
+    opacity: 0.05;
+  }
+  50% {
+    opacity: 0.11;
+  }
 }
 @keyframes pumpPulse {
   0%,
@@ -354,10 +476,39 @@ main {
     opacity: 0.45;
   }
 }
+@keyframes heroBeam {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(520%);
+  }
+}
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .pumpKicker i,
+  .orbitA,
+  .orbitB,
+  .orbitC,
+  .pumpBreath,
   .pumpDialPulse,
-  .pumpArc {
+  .pumpArc,
+  .hero::after,
+  .heroCopy,
+  .pumpTelemetry,
+  .heroLead,
+  .heroActions,
+  .pumpMetaLine,
+  .navIndicator,
+  .brandLogo {
     animation: none;
     transition: none;
   }
@@ -764,12 +915,8 @@ dialog::backdrop {
   .hero p {
     font-size: 14px;
   }
-  .nav {
-    gap: 18px;
-  }
-  nav {
-    gap: 24px;
-    margin-left: 15px;
+  .navCapsule a {
+    padding: 0 12px;
   }
   .amount span {
     font-size: 16px;
@@ -806,70 +953,24 @@ dialog::backdrop {
     font-size: 15px;
   }
   .pumpDial {
-    width: min(100%, 300px);
+    width: 240px;
   }
 }
 @media (max-width: 800px) {
   .wrap {
     width: 92%;
   }
-  .nav {
-    height: auto;
-    flex-wrap: wrap;
-    padding-top: 13px;
-    gap: 0;
-  }
-  .brand {
-    font-size: 23px;
-  }
-  .brand svg {
-    width: 34px;
-  }
-  nav {
-    order: 3;
-    margin: 0;
-    width: 100%;
-    height: 46px;
-    font-size: 13px;
-  }
-  .wallet {
-    height: 36px;
-    font-size: 12px;
-    padding: 0 15px;
-  }
-  main {
-    padding-top: 22px;
-  }
   .hero {
-    grid-template-columns: 1fr;
-    padding: 24px 20px 18px;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+  .pumpDial {
+    width: 220px;
   }
   .amount {
     font-size: 40px;
   }
-  .amount span {
-    display: block;
-    margin: 4px 0 0;
-  }
-  .hero p {
-    max-width: none;
-    font-size: 13px;
-  }
-  .hero .btn {
-    font-size: 12px;
-    height: 40px;
-    padding: 0 16px;
-    gap: 6px;
-  }
-  .timer {
-    font-size: 11px;
-    margin: 0;
-    padding: 4px 8px;
-  }
-  .pumpDial {
-    width: min(280px, 78vw);
-    margin: 10px auto 0;
+  main {
+    padding-top: 22px;
   }
   .cards:not(.listing) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -912,29 +1013,130 @@ dialog::backdrop {
     font-size: 12px;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
+  .wrap {
+    width: calc(100% - 28px);
+  }
+  .nav {
+    grid-template-columns: 1fr auto;
+    height: 54px;
+    gap: 10px;
+  }
+  .navCapsule {
+    display: none;
+  }
+  .brand {
+    font-size: 20px;
+  }
+  .brandLogo {
+    width: 30px;
+    height: 30px;
+  }
+  .wallet {
+    height: 34px;
+    padding: 0 13px;
+    font-size: 12px;
+  }
+  .tabBar {
+    display: flex;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 25;
+    justify-content: space-between;
+    padding: 5px;
+    border-radius: 18px;
+    background: rgba(10, 11, 12, 0.88);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+  .tabBar a {
+    flex: 1;
+    height: 46px;
+    padding: 0 4px;
+    gap: 3px;
+    display: flex;
+    flex-direction: column;
+    font-size: 10.5px;
+    letter-spacing: -0.01em;
+  }
+  .tabBar .navIndicator {
+    top: 5px;
+    height: 46px;
+    border-radius: 14px;
+  }
+  main {
+    padding-top: 14px;
+    min-height: 0;
+  }
+  footer {
+    padding: 16px 0 18px;
+  }
+  body {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
   .hero {
-    padding: 22px 18px 16px;
-    border-radius: 17px;
+    grid-template-columns: minmax(0, 1fr) 60px;
+    grid-template-areas:
+      "copy dial"
+      "rest rest";
+    gap: 8px 10px;
+    padding: 13px 13px 12px;
+    border-radius: 16px;
+  }
+  .heroRest {
+    gap: 8px;
+  }
+  .pumpEyebrow {
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
   }
   .amount {
-    font-size: clamp(30px, 8vw, 38px);
-    margin: 14px 0 10px;
+    font-size: 28px;
+    margin: 4px 0 0;
   }
   .amount span {
-    font-size: 14px;
+    display: inline;
+    font-size: 12px;
+    margin-left: 6px;
   }
-  .hero p {
-    font-size: 13px;
-  }
-  .hero .btn {
-    padding: 0 14px;
-  }
+  .heroLead,
   .heroActions {
-    margin-top: 18px;
+    display: none;
+  }
+  .pumpTelemetry {
+    gap: 10px;
+  }
+  .timer {
+    font-size: 12px;
+  }
+  .pumpMetaLine {
+    font-size: 11.5px;
   }
   .pumpDial {
-    width: min(248px, 74vw);
+    width: 60px;
+    margin: 0;
+    transform: none;
+    align-self: center;
+  }
+  .pumpDial img {
+    width: 42%;
+    height: 42%;
+  }
+  .heading {
+    margin: 18px 0 12px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  .panel,
+  .coin {
+    padding: 14px;
+  }
+  .columns {
+    gap: 12px;
   }
   .heading {
     flex-wrap: wrap;
@@ -1041,21 +1243,17 @@ dialog::backdrop {
 }
 @media (max-width: 390px) {
   .hero {
-    padding: 18px 14px 14px;
+    padding: 13px 12px 11px;
   }
-  .hero .btn {
-    font-size: 11px;
-    padding: 0 11px;
+  .amount {
+    font-size: 26px;
   }
   .filters .tabs button {
     padding: 0 6px;
     font-size: 11px;
   }
-  nav {
-    gap: 17px;
-  }
   .pumpDial {
-    width: min(220px, 72vw);
+    width: 56px;
   }
   .star {
     right: 8px;
@@ -1064,8 +1262,8 @@ dialog::backdrop {
 
 /* Official PPP brand logo */
 .brandLogo {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
   flex: none;
 }
