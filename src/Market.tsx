@@ -214,36 +214,22 @@ export function Home({
     );
   return (
     <>
-      <section
-        className="hero"
-        onMouseMove={(e) => {
-          if (window.matchMedia("(prefers-reduced-motion: reduce), (hover: none)").matches) return;
-          const r = e.currentTarget.getBoundingClientRect();
-          e.currentTarget.style.setProperty("--px", String((e.clientX - r.left) / r.width - 0.5));
-          e.currentTarget.style.setProperty("--py", String((e.clientY - r.top) / r.height - 0.5));
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.setProperty("--px", "0");
-          e.currentTarget.style.setProperty("--py", "0");
-        }}
-      >
+      <section className="hero">
         <div className="heroCopy">
           <p className="pumpEyebrow">24h Community Pump</p>
           <div className="amount">
             <b>{pot !== undefined ? fmtEth(pot, 4) : "—"}</b>
             <em>ETH</em>
-            <span>{pot !== undefined && ethUsd ? "≈ $" + fmt(toNum(pot) * ethUsd) : ""}</span>
+            {pot !== undefined && ethUsd ? <span>≈ ${fmt(toNum(pot) * ethUsd)}</span> : null}
           </div>
+          <p className="pumpPotNote">{pot !== undefined ? "24h pot" : "24h pot · Live on first swap"}</p>
           {nextPump ? (
             <button className="timer" onClick={rules} title="Time until next community pump">
               <Clock3 size={14} />
               <Countdown to={nextPump} />
             </button>
           ) : null}
-        </div>
-        <PumpCoins />
-        <div className="heroRest">
-          <p className="heroLead">Hand-picked daily for the strongest organic community.</p>
+          <p className="heroLead">One community coin is bought and burned every 24 hours.</p>
           <div className="heroActions">
             <a className="btn primary" href="#launch">
               <Plus size={18} />
@@ -256,6 +242,7 @@ export function Home({
           </div>
           <p className="pumpMetaLine">20% swap fees · Hand-picked daily · Buy & burn</p>
         </div>
+        <PumpCoins />
       </section>
       <div className="heading">
         <h1>Explore coins</h1>
