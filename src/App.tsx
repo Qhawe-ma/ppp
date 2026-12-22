@@ -25,6 +25,8 @@ import {
 } from "wagmi";
 import { formatUnits, isAddress, parseEventLogs, type Address, type Hex } from "viem";
 import { Home, Avatar, Graph, Change, Countdown, Tabs, fmt, type Coin } from "./Market";
+import { CoinDetail, PreviewUnavailable } from "./Coin";
+import { previewCoin } from "./lib/previewCoins";
 import { useCoins, useLaunchFee, useSellStatus, useVault } from "./lib/data";
 import { useWalletAuth } from "./lib/walletContext";
 import {
@@ -1242,7 +1244,7 @@ export default function App() {
   }, []);
   const [page = "explore", key] = hash.slice(1).split("/");
   const active =
-    !page || page === "token" ? "explore" : page === "how-it-works" ? "how" : page;
+    !page || page === "token" || page === "coin" ? "explore" : page === "how-it-works" ? "how" : page;
   function notice(message: string) {
     say(message);
     clearTimeout(timer.current);
@@ -1269,6 +1271,8 @@ export default function App() {
     const k = decodeURIComponent(key).toLowerCase();
     return coins.find((c) => c.address.toLowerCase() === k);
   }, [page, key, coins]);
+  const previewLive = !isLoading && !error && coins.length === 0;
+  const previewDetail = page === "coin" && key ? previewCoin(decodeURIComponent(key)) : undefined;
   const tab = page === "fees" ? "Creator fees" : key === "launched" ? "Coins launched" : "Holdings";
   const navItems: [string, string][] = [
     ["explore", "Explore"],
@@ -1311,7 +1315,18 @@ export default function App() {
         </div>
       </header>
       <main className="wrap flex-1">
-        {page === "token" ? (
+        {page === "coin" ? (
+          previewDetail && previewLive ? (
+            <CoinDetail coin={previewDetail} ethUsd={ethUsd} />
+          ) : isLoading ? (
+            <>
+              {back}
+              <div className="panel">Loading coin from Robinhood Chain…</div>
+            </>
+          ) : (
+            <PreviewUnavailable live={coins.length > 0} />
+          )
+        ) : page === "token" ? (
           tokenCoin ? (
             <Token c={tokenCoin} connect={connect} />
           ) : (

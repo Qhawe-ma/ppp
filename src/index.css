@@ -2232,6 +2232,16 @@ dialog::backdrop {
     height: 3px;
     width: 22px;
   }
+  .coinDetailStats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .previewTrade .btn {
+    white-space: normal;
+    height: auto;
+    min-height: 45px;
+    padding: 10px 16px;
+    text-align: center;
+  }
   .hero {
     background:
       radial-gradient(360px 300px at 50% 14%, rgba(204, 255, 0, 0.22), rgba(204, 255, 0, 0.07) 50%, rgba(204, 255, 0, 0) 100%),
@@ -2241,5 +2251,267 @@ dialog::backdrop {
     width: 32px;
     height: 32px;
     border-radius: 8px;
+  }
+}
+
+/* Preview coins — example data only, never live liquidity */
+.previewNote,
+.previewBanner {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.previewBanner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(10, 14, 12, 0.08);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink-2);
+}
+.previewPill,
+.capPill,
+.holderBadge,
+.sideBadge,
+.previewTx {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+.previewPill,
+.capPill {
+  margin-left: 6px;
+  padding: 3px 7px;
+  border: 1px solid rgba(10, 14, 12, 0.08);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  vertical-align: middle;
+}
+.previewCoin .coinFoot {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  white-space: normal;
+}
+.previewCoin .star {
+  z-index: 2;
+}
+.coinDetail {
+  padding-bottom: 12px;
+}
+.coinDetailHead {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.coinDetailHead h1 {
+  margin: 0;
+}
+.coinDetailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.previewAddr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+}
+.coinDetailStats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.coinDetailStats div {
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(10, 14, 12, 0.08);
+  background: rgba(255, 255, 255, 0.85);
+}
+.coinDetailStats dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.coinDetailStats dd {
+  margin: 4px 0 0;
+  font-weight: 620;
+  color: var(--ink);
+}
+.previewPrice {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+.previewPlot {
+  position: relative;
+  height: 280px;
+  touch-action: pan-y;
+}
+.previewPlot svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.previewTip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(10, 14, 12, 0.08);
+  box-shadow: 0 8px 20px rgba(10, 14, 12, 0.08);
+  color: var(--ink);
+  pointer-events: none;
+}
+.previewTip span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.previewPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.previewPresets button {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(10, 14, 12, 0.1);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+}
+.previewQuote {
+  display: grid;
+  gap: 8px;
+}
+.previewQuote p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: var(--muted);
+}
+.previewQuote b {
+  color: var(--ink);
+  text-align: right;
+}
+.previewWarn {
+  margin: 0;
+  color: #c2410c;
+}
+.previewTrade .btn:disabled {
+  opacity: 1;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-color: rgba(10, 14, 12, 0.08);
+}
+.previewTables {
+  margin-top: 18px;
+}
+.tableScroll {
+  overflow-x: auto;
+  margin-top: 14px;
+}
+.previewTables table {
+  min-width: 640px;
+}
+.previewStack {
+  display: none;
+}
+@media (max-width: 640px) {
+  .previewTables .tableScroll {
+    display: none;
+  }
+  .previewStack {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .previewStack article {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(10, 14, 12, 0.08);
+    background: #ffffff;
+  }
+  .previewStack article div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .previewStack p,
+  .previewStack small {
+    margin: 0;
+    color: var(--ink-2);
+  }
+  .previewTables table {
+    min-width: 560px;
+  }
+  .previewCoin .coinFoot {
+    display: grid;
+    justify-content: start;
+  }
+}
+.previewTables th,
+.previewTables td {
+  padding: 12px 10px;
+  border-bottom-color: var(--line-soft);
+  color: var(--ink);
+}
+.previewTables th {
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 12px;
+}
+.sideBadge {
+  padding: 4px 8px;
+}
+.sideBadge.buy {
+  background: rgba(18, 135, 74, 0.12);
+  color: #12874a;
+}
+.sideBadge.sell {
+  background: rgba(194, 65, 12, 0.12);
+  color: #c2410c;
+}
+.holderBadge {
+  margin-left: 8px;
+  padding: 3px 7px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.previewTx {
+  color: var(--muted);
+}
+.previewAbout {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--ink-2);
+}
+.previewAbout ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .coinDetailStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

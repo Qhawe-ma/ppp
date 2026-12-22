@@ -17,6 +17,7 @@ import {
 import type { Coin, Point } from "./lib/data";
 import { useVault } from "./lib/data";
 import { ageLabel, fmtEth, fmtPrice, hms, imageSrc, shortUsd, toNum } from "./lib/format";
+import { PREVIEW_COINS, type PreviewCoin } from "./lib/previewCoins";
 
 export type { Coin } from "./lib/data";
 export const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -26,7 +27,17 @@ export function Avatar({ c, size = 46 }: { c: Pick<Coin, "metadataURI" | "symbol
   const [failed, setFailed] = useState(false);
   const flagship = c.symbol?.toUpperCase() === "PPP";
   return (
-    <span className="avatar" style={{ width: size, height: size, backgroundImage: "none", position: "relative", overflow: "hidden" }}>
+    <span
+      className="avatar"
+      style={{
+        width: size,
+        height: size,
+        backgroundImage: "none",
+        backgroundColor: flagship ? "#0a0c0b" : undefined,
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
       {flagship || !src || failed ? (
         flagship ? (
           <img src="/ppp-logo.png" alt="PPP" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
@@ -199,7 +210,9 @@ export function Home({
   const pot = vault.data?.dailyPumpPot;
   const nextPump = vault.data ? Number(vault.data.nextPumpTime) : 0;
   const key = (c: Coin) => c.address.toLowerCase();
-  const shown = coins
+  const previewMode = !loading && !error && coins.length === 0;
+  const source: Array<Coin | PreviewCoin> = previewMode ? PREVIEW_COINS : coins;
+  const shown = source
     .filter(
       (c) =>
         (sort !== "Watchlist" || stars.includes(key(c))) &&
@@ -207,7 +220,7 @@ export function Home({
     )
     .sort((a, b) =>
       sort === "Newest"
-        ? Number(b.blockNumber - a.blockNumber)
+        ? b.launchedAt - a.launchedAt || Number(b.blockNumber - a.blockNumber)
         : sort === "Volume"
           ? b.vol24hUsd - a.vol24hUsd
           : b.vol24hUsd - a.vol24hUsd || b.mcapUsd - a.mcapUsd,
@@ -277,19 +290,29 @@ export function Home({
           on={sortBy}
         />
       </div>
+      {previewMode && shown.length > 0 && (
+        <p className="previewNote">Preview coins — example data only, not live mainnet liquidity. They disappear when a real coin launches.</p>
+      )}
       <div className={list ? "cards listing" : "cards"}>
         {shown.map((c) => {
           const star = stars.includes(key(c));
+          const preview = "preview" in c && c.preview;
           return (
-            <article className="coin" key={c.address}>
+            <article className={"coin" + (preview ? " previewCoin" : "")} key={c.address}>
               <div className="identity">
                 <Avatar c={c} />
                 <div className="min-w-0">
-                  <a className="coinlink" href={"#token/" + c.address}>
+                  <a className="coinlink" href={(preview ? "#coin/" : "#token/") + c.address}>
                     {c.name}
                   </a>
                   <small>
                     ${c.symbol} <i>·</i> {ageLabel(c.launchedAt)}
+                    {preview ? (
+                      <>
+                        {" "}
+                        <span className="previewPill">Preview</span>
+                      </>
+                    ) : null}
                   </small>
                 </div>
               </div>
@@ -317,9 +340,14 @@ export function Home({
                 <span>
                   24h vol <b>{shortUsd(c.vol24hUsd)}</b>
                 </span>
+                {preview ? (
+                  <span>
+                    {c.holders} holders · {c.taxMode ? c.creatorTaxBps / 100 + "% tax" : "No tax"}
+                  </span>
+                ) : null}
                 <span>
                   <LockKeyhole size={13} />
-                  Locked LP
+                  {preview ? "10% / 200k" : "Locked LP"}
                 </span>
               </div>
             </article>
