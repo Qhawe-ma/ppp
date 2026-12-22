@@ -2,7 +2,7 @@
 @import "@fontsource-variable/inter";
 :root {
   color-scheme: dark;
-  --accent: #bcfa16;
+  --accent: #CCFF00; /* rgb(204, 255, 0) */
   --green: #19e47c;
   --line: #27292a;
   --muted: #999d9f;
@@ -128,12 +128,12 @@ nav,
 }
 .primary {
   background: var(--accent);
-  color: #080b01;
+  color: #09090b;
   border-color: transparent;
 }
 .primary:hover {
-  background: #d2ff58;
-  color: black;
+  background: #d9ff33;
+  color: #09090b;
 }
 .external {
   gap: 5px;
@@ -360,7 +360,7 @@ main {
 }
 .tabs [aria-pressed="true"] {
   color: var(--accent);
-  background: #baff0015;
+  background: #ccff0015;
 }
 .filters {
   margin-bottom: 20px;
@@ -1020,4 +1020,12 @@ dialog::backdrop {
   .star {
     right: 8px;
   }
+}
+
+/* Official PPP brand logo */
+.brandLogo {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex: none;
 }

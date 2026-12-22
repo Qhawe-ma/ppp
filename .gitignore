@@ -12,6 +12,26 @@ dist
 dist-ssr
 *.local
 
+# Secrets — never commit real env files or private keys
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+keystore
+**/keystore
+id.json
+
+# Foundry / contracts
+contracts/out
+contracts/cache
+contracts/broadcast
+contracts/lib
+contracts/.env
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
