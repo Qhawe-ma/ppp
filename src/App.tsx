@@ -524,7 +524,7 @@ function Token({
             )}
             <small>Limit per rolling 24h: min(10% of eligible balance, 200,000 tokens).</small>
             <button className="muted" onClick={rules}>
-              How daily limits work ↗
+              How daily limits work <ArrowUpRight size={13} />
             </button>
           </section>
         </div>
@@ -809,7 +809,7 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
             <TxLine tx={tx} />
             {launched && (
               <a className="accent" href={"#token/" + launched}>
-                Open {shortAddr(launched)} ↗
+                Open {shortAddr(launched)} <ArrowUpRight size={13} />
               </a>
             )}
             <small>
@@ -818,7 +818,7 @@ function Launch({ connect, rules }: { connect: () => void; rules: () => void }) 
               Gas paid in ETH. Launch fee is the live $3 Chainlink ETH/USD quote.
             </small>
             <button type="button" className="muted" onClick={rules}>
-              Review PPP rules ↗
+              Review PPP rules <ArrowUpRight size={13} />
             </button>
           </section>
         </aside>
@@ -1028,7 +1028,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
                   )}
                   <td>
                     <a className="accent" href={"#token/" + c.address}>
-                      {hold ? "Trade" : "View"} ↗
+                      {hold ? "Trade" : "View"} <ArrowUpRight size={13} />
                     </a>
                   </td>
                 </tr>
@@ -1159,7 +1159,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <div className="appShell">
       <header>
         <div className="wrap nav">
           <a href="#explore" className="brand">
@@ -1173,7 +1173,7 @@ export default function App() {
           </button>
         </div>
       </header>
-      <main className="wrap">
+      <main className="wrap flex-1">
         {page === "token" ? (
           tokenCoin ? (
             <Token c={tokenCoin} connect={connect} rules={rules} />
@@ -1203,14 +1203,23 @@ export default function App() {
           />
         )}
       </main>
-      <HeaderNav className="tabBar" active={active} items={mobileNavItems} icons />
-      <footer className="wrap between flex-wrap">
-        <span>PPP · Player Pump Player &nbsp; / &nbsp; Robinhood Chain · 4663 · ETH · Uniswap v4</span>
-        <span>
-          {IS_CONFIGURED ? "Live on-chain data. " : ""}Locked LP doesn’t prevent losses.
-        </span>
-        <button onClick={rules}>How PPP works ↗</button>
+      <footer className="siteFooter">
+        <div className="wrap footerInner">
+          <div className="footerBrand">
+            <img src="/ppp-logo.png" alt="" width={22} height={22} />
+            <div>
+              <b>PPP</b>
+              <small>Player Pump Player</small>
+            </div>
+          </div>
+          <p>Robinhood Chain · 4663 · ETH · Uniswap v4</p>
+          <p>{IS_CONFIGURED ? "Live on-chain data. " : ""}Locked LP doesn’t prevent losses.</p>
+          <button type="button" onClick={rules}>
+            How PPP works <ArrowUpRight size={13} />
+          </button>
+        </div>
       </footer>
+      <HeaderNav className="tabBar" active={active} items={mobileNavItems} icons />
       <dialog
         ref={dialog}
         onClick={(e) => {
@@ -1267,6 +1276,6 @@ export default function App() {
           {msg}
         </div>
       )}
-    </>
+    </div>
   );
 }

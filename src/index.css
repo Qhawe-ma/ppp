@@ -14,8 +14,18 @@
   letter-spacing: -0.018em;
   font-variant-numeric: tabular-nums;
 }
+html,
+body,
+#root {
+  min-height: 100dvh;
+}
 body {
   margin: 0;
+}
+.appShell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 button,
 a {
@@ -254,7 +264,7 @@ header {
 }
 main {
   padding-top: 32px;
-  min-height: 70vh;
+  flex: 1 1 auto;
 }
 .hero {
   --px: 0;
@@ -709,11 +719,56 @@ main {
   top: 50%;
   transform: translateY(-50%);
 }
-footer {
-  margin-top: 48px;
-  border-top: 1px solid var(--line);
-  padding: 26px 0 38px;
+.siteFooter {
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 22px 0 32px;
   font-size: 12px;
+  color: #8b9188;
+}
+.footerInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.footerBrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.footerBrand img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.footerBrand b {
+  display: block;
+  color: #f4f6f2;
+  font-size: 13px;
+  letter-spacing: -0.03em;
+}
+.footerBrand small,
+.siteFooter p {
+  margin: 0;
+  color: #8b9188;
+}
+.siteFooter button,
+button.muted,
+a.accent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.siteFooter button {
+  color: #c5cbc0;
+  font-size: 12px;
+}
+.siteFooter button:hover {
+  color: #ccff00;
 }
 .columns {
   display: grid;
@@ -991,42 +1046,64 @@ dialog::backdrop {
   .tabBar {
     display: flex;
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: calc(10px + env(safe-area-inset-bottom));
-    z-index: 25;
-    justify-content: space-between;
-    padding: 5px;
-    border-radius: 18px;
-    background: rgba(10, 11, 12, 0.88);
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    justify-content: space-around;
+    gap: 0;
+    padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 0;
+    background: rgba(9, 10, 11, 0.88);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: none;
   }
   .tabBar a {
     flex: 1;
-    height: 46px;
-    padding: 0 4px;
+    height: 48px;
+    padding: 8px 4px 4px;
     gap: 3px;
     display: flex;
     flex-direction: column;
-    font-size: 10.5px;
+    color: #71717a;
+    font-size: 11px;
+    font-weight: 500;
     letter-spacing: -0.01em;
+    border-radius: 0;
+    background: transparent;
+  }
+  .tabBar a.active,
+  .tabBar a.active:hover {
+    color: #ccff00;
+    background: transparent;
+  }
+  .tabBar a.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 18px;
+    height: 2px;
+    border-radius: 99px;
+    background: #ccff00;
+    transform: translateX(-50%);
   }
   .tabBar .navIndicator {
-    top: 5px;
-    height: 46px;
-    border-radius: 14px;
+    display: none;
   }
   main {
     padding-top: 14px;
-    min-height: 0;
   }
-  footer {
-    padding: 16px 0 18px;
+  .siteFooter {
+    padding: 18px 0 calc(96px + env(safe-area-inset-bottom));
   }
-  body {
-    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  .footerInner {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
   }
   .hero {
     grid-template-columns: 108px minmax(0, 1fr);
