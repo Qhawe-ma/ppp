@@ -218,7 +218,10 @@ VITE_PPP_HOOK_ADDRESS=0x...
 VITE_PPP_FEE_VAULT_ADDRESS=0x...
 VITE_PPP_TOKEN_ADDRESS=            # optional: $PPP flagship token, after it is launched
 VITE_ROBINHOOD_RPC_URL=https://rpc.mainnet.chain.robinhood.com
+VITE_PRIVY_APP_ID=                 # optional public Privy App ID; empty keeps the injected-wallet fallback
 `@
+
+`PRIVY_APP_SECRET` is server-side only. Never prefix it with `VITE_`, and never commit it or any `.env` file.
 
 Then run it:
 
@@ -231,7 +234,7 @@ npx vite preview # serve the production build locally
 
 Vite reads `.env` at build time, so rebuild after changing addresses. If the addresses are empty, the site still loads with empty live data and disabled transaction buttons. It never pretends a transaction succeeded.
 
-**Vercel / Netlify / Cloudflare Pages:** leave **Root Directory** at the repository root so the host auto-detects Vite. Build command `npm run build`, output directory `dist`, add the `VITE_PPP_*` variables under **Environment Variables**, and deploy. These values are public addresses, not secrets.
+**Vercel / Netlify / Cloudflare Pages:** leave **Root Directory** at the repository root so the host auto-detects Vite. Build command `npm run build`, output directory `dist`, add the `VITE_PPP_*` variables and optional `VITE_PRIVY_APP_ID` under **Environment Variables**, and deploy. These values are public addresses or a public Privy App ID, not secrets. Do not add `PRIVY_APP_SECRET` to the frontend.
 
 #### What the website does
 

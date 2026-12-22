@@ -10,3 +10,6 @@ export const robinhoodMainnet = defineChain({
   blockExplorers: { default: { name: "Blockscout", url: "https://robinhoodchain.blockscout.com" } },
   contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } },
 });
+
+/** Alias used by Privy `defaultChain` / `supportedChains`. */
+export const robinhoodChain = robinhoodMainnet;

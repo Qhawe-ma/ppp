@@ -17,7 +17,6 @@ import {
   useBalance,
   useChainId,
   useConnect,
-  useDisconnect,
   usePublicClient,
   useSwitchChain,
   useWalletClient,
@@ -25,6 +24,7 @@ import {
 import { formatUnits, isAddress, parseEventLogs, type Address, type Hex } from "viem";
 import { Home, Avatar, Graph, Change, Countdown, Tabs, fmt, type Coin } from "./Market";
 import { useCoins, useLaunchFee, useSellStatus, useVault } from "./lib/data";
+import { useWalletAuth } from "./lib/walletContext";
 import {
   FACTORY_ADDRESS,
   FEE_VAULT_ADDRESS,
@@ -1103,8 +1103,8 @@ export default function App() {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
   const { connectors, connectAsync, isPending: connecting } = useConnect();
-  const { disconnect } = useDisconnect();
   const { switchChainAsync } = useSwitchChain();
+  const walletAuth = useWalletAuth();
   const [walletErr, setWalletErr] = useState("");
   const { coins, ethUsd, isLoading, error } = useCoins();
 
@@ -1128,7 +1128,13 @@ export default function App() {
     dialog.current?.showModal();
     dialog.current?.scrollTo(0, 0);
   }
-  const connect = () => show("Wallet");
+  const connect = () => {
+    if (walletAuth.privyEnabled && !isConnected) {
+      walletAuth.login();
+      return;
+    }
+    show("Wallet");
+  };
   const rules = () => show("How PPP works");
 
   const tokenCoin = useMemo(() => {
@@ -1167,7 +1173,7 @@ export default function App() {
             PPP
           </a>
           <HeaderNav className="navCapsule" active={active} items={navItems} />
-          <button className="btn primary wallet" onClick={connect}>
+          <button className="btn primary wallet" onClick={connect} disabled={walletAuth.privyEnabled && !walletAuth.ready}>
             <Wallet size={16} />
             {isConnected && address ? shortAddr(address) : "Connect wallet"}
           </button>
@@ -1237,8 +1243,9 @@ export default function App() {
             <>
               {isConnected && address ? <AddressChip value={address} /> : <h2>Connect your wallet</h2>}
               <p>
-                Connect an injected wallet (e.g. MetaMask) on Robinhood Chain Mainnet (4663). Transactions are signed in
-                your wallet.
+                {walletAuth.privyEnabled
+                  ? "Connect with Privy on Robinhood Chain Mainnet (4663). Transactions are signed in your wallet."
+                  : "Connect an injected wallet (e.g. MetaMask) on Robinhood Chain Mainnet (4663). Transactions are signed in your wallet."}
               </p>
               {isConnected && chainId !== 4663 && (
                 <>
@@ -1254,12 +1261,16 @@ export default function App() {
               {walletErr && <p className="text-orange-400">{walletErr}</p>}
               <button
                 className="btn primary"
-                disabled={connecting}
+                disabled={connecting || (walletAuth.privyEnabled && !walletAuth.ready)}
                 onClick={() => {
                   if (isConnected) {
-                    disconnect();
+                    void walletAuth.logout().then(() => {
+                      dialog.current?.close();
+                      notice("Wallet disconnected");
+                    });
+                  } else if (walletAuth.privyEnabled) {
                     dialog.current?.close();
-                    notice("Wallet disconnected");
+                    walletAuth.login();
                   } else doConnect();
                 }}
               >

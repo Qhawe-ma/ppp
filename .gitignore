@@ -14,7 +14,11 @@ dist-ssr
 
 # Secrets — never commit real env files or private keys
 .env
-.env.*
+.env.local
+.env.*.local
+.env.production
+.env.server
+.env*
 !.env.example
 !**/.env.example
 *.pem
