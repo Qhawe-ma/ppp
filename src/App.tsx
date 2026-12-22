@@ -43,7 +43,6 @@ import {
   universalRouterAbi,
   explorerAddress,
   explorerTx,
-  gmgnToken,
 } from "./lib/contracts";
 import { buildV4ExactInSwap } from "./lib/swap";
 import {
@@ -401,9 +400,6 @@ function Token({
           </div>
         </div>
         <div className="flex flex-wrap gap-3">
-          <a className="btn" href={gmgnToken(c.address)} target="_blank" rel="noreferrer">
-            Trade on GMGN <ArrowUpRight size={16} />
-          </a>
           <a className="btn" href={explorerAddress(c.address)} target="_blank" rel="noreferrer">
             Blockscout <ArrowUpRight size={16} />
           </a>
@@ -1149,11 +1145,24 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
   return (
     <div className="howPage">
       <p className="howEyebrow">How PPP works</p>
-      <h1>Launch, trade, and let the daily pump run.</h1>
+      <h1>No PvP. No rugs. We pump together.</h1>
       <p className="howLead">
-        PPP is a Robinhood Chain launchpad. Coins go straight into Uniswap v4 with locked liquidity, a daily sell cap, and
-        a 24h Community Pump.
+        PPP is a fair memecoin launchpad on Robinhood Chain Mainnet (4663). Every coin launches straight into Uniswap v4
+        with permanently locked liquidity and on-chain anti-dump protection.
       </p>
+
+      <section className="howCard">
+        <h2>Anti-dump protection</h2>
+        <p>
+          Each wallet can sell at most the lesser of 10% of its eligible balance or 200,000 tokens per rolling 24 hours.
+          Wallet-to-wallet transfers are never blocked, so trading terminals keep working.
+        </p>
+        <ul>
+          <li>Wallets holding 100 tokens or fewer can exit their entire eligible balance.</li>
+          <li>Tokens received by transfer unlock for selling after 48 hours.</li>
+          <li>Unused sell allowance does not roll over into the next window.</li>
+        </ul>
+      </section>
 
       <section className="howCard">
         <h2>Direct launch on Robinhood Chain</h2>
@@ -1164,33 +1173,21 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
         <ul>
           <li>100% of supply is placed as permanently locked single-sided LP.</li>
           <li>The launch fee is $3 in ETH, quoted live from Chainlink ETH/USD.</li>
+          <li>Creators may add an immutable 0–3% tax. The maximum total swap fee is 4%.</li>
           <li>Creators receive no free tokens. An optional Atomic Dev Buy can buy in the same launch transaction.</li>
         </ul>
       </section>
 
       <section className="howCard">
-        <h2>Anti-dump protection</h2>
-        <p>
-          Each wallet can sell at most the lesser of 10% of its eligible balance or 200,000 tokens per rolling 24 hours.
-          Wallet-to-wallet transfers are never blocked, so GMGN and other trading terminals keep working.
-        </p>
-        <ul>
-          <li>Wallets holding 100 tokens or fewer can exit their entire eligible balance.</li>
-          <li>Tokens received by transfer unlock for selling after 48 hours.</li>
-          <li>Unused sell allowance does not roll over into the next window.</li>
-        </ul>
-      </section>
-
-      <section className="howCard">
-        <h2>Fees and the 24h Community Pump</h2>
+        <h2>Fee split and daily bonus</h2>
         <p>
           Every swap pays a fixed 1% launchpad fee in ETH. PPPFeeVault splits that 1%: 50% Protocol Treasury, 30% $PPP Buy
-          &amp; Burn, and 20% to the 24h Community Pump pot.
+          &amp; Burn, and 20% to the 24h Community Pump bonus pot.
         </p>
         <ul>
           <li>The team hand-picks the strongest organic community once a day. The pick is not random.</li>
+          <li>This daily bonus is a cherry on top for strong communities, not the launchpad motto.</li>
           <li>Only the treasury can trigger the pump or the $PPP buy and burn. Neither pot can be withdrawn as ETH.</li>
-          <li>Creators may add an immutable 0–3% tax. The maximum total swap fee is 4%.</li>
         </ul>
         <div className="howStats">
           <Stat title="Pump pot now">{v ? fmtEth(v.dailyPumpPot, 4) + " ETH" : "—"}</Stat>

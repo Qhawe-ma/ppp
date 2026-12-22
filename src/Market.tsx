@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import type { Coin, Point } from "./lib/data";
 import { useVault } from "./lib/data";
-import { GMGN_HOME } from "./lib/contracts";
 import { ageLabel, fmtEth, fmtPrice, hms, imageSrc, shortUsd, toNum } from "./lib/format";
 
 export type { Coin } from "./lib/data";
@@ -216,20 +215,12 @@ export function Home({
     <>
       <section className="hero">
         <div className="heroCopy">
-          <p className="pumpEyebrow">24h Community Pump</p>
-          <div className="amount">
-            <b>{pot !== undefined ? fmtEth(pot, 4) : "—"}</b>
-            <em>ETH</em>
-            {pot !== undefined && ethUsd ? <span>≈ ${fmt(toNum(pot) * ethUsd)}</span> : null}
-          </div>
-          <p className="pumpPotNote">{pot !== undefined ? "24h pot" : "24h pot · Live on first swap"}</p>
-          {nextPump ? (
-            <button className="timer" onClick={rules} title="Time until next community pump">
-              <Clock3 size={14} />
-              <Countdown to={nextPump} />
-            </button>
-          ) : null}
-          <p className="heroLead">One community coin is bought and burned every 24 hours.</p>
+          <p className="pumpEyebrow">Player Pump Player</p>
+          <h1 className="heroHeadline">No PvP. No rugs. We pump together.</h1>
+          <p className="heroLead">
+            Fair memecoin launches on Robinhood Chain. Direct to Uniswap v4 with permanently locked liquidity and an
+            on-chain 10% daily sell cap.
+          </p>
           <div className="heroActions">
             <a className="btn primary" href="#launch">
               <Plus size={18} />
@@ -240,7 +231,7 @@ export function Home({
               How it works
             </a>
           </div>
-          <p className="pumpMetaLine">20% swap fees · Hand-picked daily · Buy & burn</p>
+          <p className="pumpMetaLine">1B supply · $4,500 start mcap · 100% locked LP · 10% / 200k daily sell cap</p>
         </div>
         <PumpCoins />
       </section>
@@ -278,9 +269,6 @@ export function Home({
           value={sort}
           on={sortBy}
         />
-        <a className="external" target="_blank" rel="noreferrer" href={GMGN_HOME}>
-          Trade on GMGN <ArrowUpRight size={17} />
-        </a>
       </div>
       <div className={list ? "cards listing" : "cards"}>
         {shown.map((c) => {
@@ -353,6 +341,28 @@ export function Home({
           </button>
         </div>
       )}
+      <section className="pumpBonus">
+        <div>
+          <p className="pumpEyebrow">Bonus feature · 24h Community Pump</p>
+          <p className="pumpBonusCopy">
+            20% of protocol swap fees go into a daily pot, hand-picked for the strongest organic community.
+          </p>
+        </div>
+        <div className="pumpBonusPot">
+          <div className="amount">
+            <b>{pot !== undefined ? fmtEth(pot, 4) : "—"}</b>
+            <em>ETH</em>
+            {pot !== undefined && ethUsd ? <span>≈ ${fmt(toNum(pot) * ethUsd)}</span> : null}
+          </div>
+          <p className="pumpPotNote">{pot !== undefined ? "24h pot" : "24h pot · Live on first swap"}</p>
+          {nextPump ? (
+            <button className="timer" onClick={rules} title="Time until next community pump">
+              <Clock3 size={14} />
+              <Countdown to={nextPump} />
+            </button>
+          ) : null}
+        </div>
+      </section>
     </>
   );
 }
