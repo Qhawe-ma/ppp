@@ -283,7 +283,7 @@ export function previewHolders(c: PreviewCoin): PreviewHolder[] {
 
 export const PACE_DAYS = 30;
 
-/** Pump Pace: 1/30 of the bag per 24h, so every bag is out in 30 days. */
+/** PPP Exit: 1/30 of the bag per 24h, so every bag is out in 30 days. */
 export function pumpPace(balance: number): number {
   return balance / PACE_DAYS;
 }

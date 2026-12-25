@@ -205,7 +205,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
             {copied ? "Copied" : "Copy"}
           </button>
           <span className="previewPill">Preview</span>
-          <span className="capPill">Pump Pace · 30 days</span>
+          <span className="capPill">PPP Exit · 30 days</span>
         </div>
       </div>
 
@@ -227,7 +227,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
           <dd>{coin.holders}</dd>
         </div>
         <div>
-          <dt>Pump Pace</dt>
+          <dt>PPP Exit</dt>
           <dd>1/30 a day</dd>
         </div>
         <div>
@@ -299,7 +299,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
               <b>1% + {fmt(taxPct)}% tax</b>
             </p>
             <p>
-              <span>Pump Pace</span>
+              <span>PPP Exit</span>
               <b>1/30 of your bag per day</b>
             </p>
           </div>
@@ -308,7 +308,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
               You can sell <b>{tok(pace)}</b> today · resets in {PREVIEW_RESET} · out in {PACE_DAYS} days
             </p>
           )}
-          {sellBlocked && <p className="previewWarn">That sell is over today's Pump Pace of {tok(pace)} {coin.symbol}.</p>}
+          {sellBlocked && <p className="previewWarn">That sell is over today's PPP Exit of {tok(pace)} {coin.symbol}.</p>}
           <small>Coins sent to you sell right away at the sender's pace. Preview balance: {tok(PREVIEW_BALANCE)} {coin.symbol}.</small>
           <button className="btn primary" type="button" disabled>
             Preview mode — launches soon
@@ -430,7 +430,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
             <p>{coin.description}</p>
             <ul>
               <li>1 billion tokens. Liquidity stays locked in Uniswap v4.</li>
-              <li>Pump Pace: everyone can sell 1/30 of their bag per day, so everyone is out in 30 days.</li>
+              <li>PPP Exit: everyone can sell 1/30 of their bag per day, so everyone is out in 30 days.</li>
               <li>Creator tax is {taxPct ? taxPct + "%" : "0%"}. The launchpad fee is 1%.</li>
               <li>You can always send tokens to another wallet. Sell speed moves with the coins, so splitting wallets doesn't help.</li>
               <li>This is preview data. It goes away when a real coin launches.</li>

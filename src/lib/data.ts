@@ -359,7 +359,7 @@ export function useSellStatus(token: Address | undefined, user: Address | undefi
         functionName: "getDailySellStatus",
         args: [user!],
       } as never)) as readonly [bigint, bigint, bigint, bigint, bigint, boolean];
-      // Pump Pace 6-tuple: totalBalance, userPumpPace, soldInWindow, remainingToday, windowResetAt, dustExitAvailable
+      // PPP Exit 6-tuple: totalBalance, userPumpPace, soldInWindow, remainingToday, windowResetAt, dustExitAvailable
       const daysLeft = (await (client as PublicClient).readContract({
         address: token!,
         abi: tokenAbi as never,

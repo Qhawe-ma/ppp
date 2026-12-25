@@ -62,7 +62,7 @@ import {
   toNum,
 } from "./lib/format";
 
-// HH:MM until the Pump Pace window resets (24h after the first sell).
+// HH:MM until the PPP Exit window resets (24h after the first sell).
 function ResetHM({ to }: { to: number }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -309,7 +309,7 @@ function Token({
   else if (!buy && amountIn && st && amountIn > st.totalBalance) error = "Insufficient " + c.symbol + " balance.";
   else if (!buy && amountIn && st && amountIn > st.remainingToday)
     error =
-      "That's more than your Pump Pace for today. You can sell " +
+      "That's more than your PPP Exit for today. You can sell " +
       fmtTok(st.remainingToday) +
       " " +
       c.symbol +
@@ -505,7 +505,7 @@ function Token({
             <TxLine tx={tx} />
           </section>
           <section className="panel stack">
-            <h2>Pump Pace</h2>
+            <h2>PPP Exit</h2>
             {!isConnected ? (
               <>
                 <p>Connect your wallet to see how much you can sell today.</p>
@@ -514,7 +514,7 @@ function Token({
                 </button>
               </>
             ) : !st ? (
-              <p>{sell.error ? "Could not read your Pump Pace." : "Loading your Pump Pace…"}</p>
+              <p>{sell.error ? "Could not read your PPP Exit." : "Loading your PPP Exit…"}</p>
             ) : (
               <>
                 <p className="paceLine">
@@ -535,7 +535,7 @@ function Token({
                 <Stat title="Your balance">
                   {fmtTok(st.totalBalance)} {c.symbol}
                 </Stat>
-                <Stat title="Pump Pace per day">{fmtTok(st.pumpPace)}</Stat>
+                <Stat title="PPP Exit per day">{fmtTok(st.pumpPace)}</Stat>
                 {st.dustExitAvailable && (
                   <small className="accent">You hold 100 tokens or less, so you can sell all of it now.</small>
                 )}
@@ -543,7 +543,7 @@ function Token({
             )}
             <small>Everyone can sell 1/30 of their bag per day. Every bag is out in 30 days.</small>
             <a className="muted" href="#how">
-              How Pump Pace works <ArrowUpRight size={13} />
+              How PPP Exit works <ArrowUpRight size={13} />
             </a>
           </section>
         </div>
@@ -867,7 +867,7 @@ function Launch({ connect }: { connect: () => void }) {
                 <Tabs items={["1%", "3%", "5%", "10%"]} value={slip} on={setSlip} />
               </>
             )}
-            <p className="launchNote">Buy in on the first block. No free dev supply. Same Pump Pace as everyone else. Out in 30 days.</p>
+            <p className="launchNote">Buy in on the first block. No free dev supply. Same PPP Exit as everyone else. Out in 30 days.</p>
           </section>
         </div>
 
@@ -903,7 +903,7 @@ function Launch({ connect }: { connect: () => void }) {
             <Stat title="Pool">Uniswap v4</Stat>
             <Stat title="Supply">1B, no owner</Stat>
             <Stat title="Starting market cap">$4,500, liquidity locked</Stat>
-            <Stat title="Pump Pace">1/30 of the bag per day, out in 30 days</Stat>
+            <Stat title="PPP Exit">1/30 of the bag per day, out in 30 days</Stat>
             <Stat title="Launch fee">{feeEth ? "$3 (" + feeEth.toFixed(6) + " ETH)" : "$3 in ETH"}</Stat>
             <Stat title="Creator tax">{creatorTax}%</Stat>
             <Stat title="Dev buy">{devEth} ETH</Stat>
@@ -981,7 +981,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
               args: [user],
             })) as readonly bigint[];
             b[c.address] = s[0];
-            // Pump Pace 6-tuple: [0] balance, [1] pace, [2] sold, [3] remaining today, [4] reset, [5] dust
+            // PPP Exit 6-tuple: [0] balance, [1] pace, [2] sold, [3] remaining today, [4] reset, [5] dust
             r[c.address] = { rem: s[3], pace: s[1] };
           } catch {
             /* ignore */
@@ -1170,9 +1170,9 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
       </p>
 
       <section className="howCard">
-        <h2>Pump Pace</h2>
+        <h2>PPP Exit</h2>
         <p className="howDca">
-          Pump Pace is a built-in DCA out. You sell a bit every day and exit the coin over 30 days without dumping the
+          PPP Exit is a built-in DCA out. You sell a bit every day and exit the coin over 30 days without dumping the
           chart, so nobody nukes the price on everyone else.
         </p>
         <p>
@@ -1430,12 +1430,12 @@ export default function App() {
               <b>PPP</b>
             </a>
             <p>
-              Player Pump Player. Fair memecoin launches on Robinhood Chain with locked liquidity and Pump Pace, a 30 day exit for every bag.
+              Player Pump Player. Fair memecoin launches on Robinhood Chain with locked liquidity and PPP Exit, a 30 day exit for every bag.
             </p>
             <div className="footerPills">
               <span>Chain 4663</span>
               <span>Uniswap v4</span>
-              <span>Pump Pace · 30 day exit</span>
+              <span>PPP Exit · 30 day exit</span>
             </div>
           </div>
           <div className="footerCol">
@@ -1470,7 +1470,7 @@ export default function App() {
             <p>1B supply, no owner</p>
             <p>Starts at $4,500</p>
             <p>Liquidity stays locked</p>
-            <p>Pump Pace: sell 1/30 of your bag per day</p>
+            <p>PPP Exit: sell 1/30 of your bag per day</p>
             <p>Every bag is out in 30 days</p>
             <p>Splitting wallets doesn't speed it up</p>
             <p>1% fee, split 50 / 30 / 20</p>

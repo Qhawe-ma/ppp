@@ -53,7 +53,7 @@ export const GMGN_HOME = "https://gmgn.ai/?chain=robinhood";
 // Hardened v2 protocol constants (mirrors the contracts)
 export const TICK_SPACING = 60;
 export const TOTAL_SUPPLY_TOKENS = 1_000_000_000;
-export const PACE_DAYS = 30; // Pump Pace: 1/30 of your bag per 24h, out in 30 days
+export const PACE_DAYS = 30; // PPP Exit: 1/30 of your bag per 24h, out in 30 days
 export const DUST_THRESHOLD_TOKENS = 100;
 export const MAX_CREATOR_TAX_BPS = 300; // 3%
 export const PPP_FEE_BPS = 100; // 1%
