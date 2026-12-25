@@ -6,10 +6,10 @@ import {IPPPToken} from "./interfaces/IPPPToken.sol";
 
 /// @title PPPToken
 /// @notice Ownerless ERC-20 enforcing "Pump Pace" — traveling per-wallet daily sell speed:
-///         - Buying X tokens from PoolManager adds X / 30 pace (30-day linear exit), merged via max(daysLeft) and capped at PACE_CAP (333,333 / 24h).
+///         - Buying X tokens from PoolManager adds X / 30 pace (30-day linear exit), merged via balance-weighted daysLeft and capped at PACE_CAP (333,333 / 24h).
 ///         - Selling keeps pumpPace constant (linear exit, no geometric decay tail). When balance hits 0, pumpPace resets to 0.
 ///         - Wallet-to-wallet transfers are NEVER blocked and move pumpPace + active soldInWindow proportionally to sender balance.
-///         - Receiving tokens merges pace via (recvBal + X) / max(daysLeft_recv, daysLeft_incoming), capped at PACE_CAP, neutralizing rate shells.
+///         - Receiving tokens merges pace via balance-weighted daysLeft: (recvBal + X) / ((recvBal*dl_recv + X*dl_in) / (recvBal + X)), capped at min(PACE_CAP, recvPace + inPace).
 ///         - No 48h transfer-in lock: received coins sell immediately at their inherited Pump Pace.
 ///         - Dust exit: total balance <= 100 tokens can always sell 100% without touching the 24h window.
 ///         - EIP-1153 bidirectional same-tx transient router pass-through keeps PoolManager and routers at 0 Pump Pace.
@@ -163,7 +163,7 @@ contract PPPToken is ERC20, IPPPToken {
             return;
         }
 
-        // 1. Pool Buy (PoolManager -> recipient): mint fresh X / 30 pace (daysLeft = 30), merged with max(daysLeft).
+        // 1. Pool Buy (PoolManager -> recipient): mint fresh X / 30 pace (daysLeft = 30), merged via balance-weighted daysLeft.
         //    PoolManager itself never holds pace. Hook fee burns / vault buybacks to DEAD (or address(0)) are excluded.
         if (from == poolManager) {
             if (to != DEAD) {
@@ -171,7 +171,7 @@ contract PPPToken is ERC20, IPPPToken {
                 uint256 toBal = balanceOf(to);
                 PaceState storage st = _paceStates[to];
                 uint256 oldPace = st.pace;
-                uint256 newPace = _mergeByDaysLeft(toBal, oldPace, value, incomingPace);
+                uint256 newPace = _mergeWeightedDaysLeft(toBal, oldPace, value, incomingPace);
                 st.pace = uint104(newPace);
 
                 // Track transient buy-transit so same-tx routers (UniversalRouter / GMGN wrappers) forward the exact
@@ -239,7 +239,7 @@ contract PPPToken is ERC20, IPPPToken {
                 uint256 toBal = balanceOf(to);
                 PaceState storage toSt = _paceStates[to];
                 uint256 toOld = toSt.pace;
-                uint256 toNew = _mergeByDaysLeft(toBal, toOld, buyForwarded, paceFwd);
+                uint256 toNew = _mergeWeightedDaysLeft(toBal, toOld, buyForwarded, paceFwd);
                 toSt.pace = uint104(toNew);
 
                 if (to.code.length > 0) {
@@ -251,7 +251,7 @@ contract PPPToken is ERC20, IPPPToken {
             }
         }
 
-        // 3b. Standard outbound transfer: pace and active soldInWindow move proportionally; receiver merges via max(daysLeft).
+        // 3b. Standard outbound transfer: pace and active soldInWindow move proportionally; receiver merges via balance-weighted daysLeft.
         uint256 normalAmt = value - buyForwarded;
         if (normalAmt > 0) {
             uint256 fromPreBal = balanceOf(from) - buyForwarded;
@@ -291,7 +291,7 @@ contract PPPToken is ERC20, IPPPToken {
             if (to != DEAD) {
                 uint256 toBal = balanceOf(to) + buyForwarded;
                 PaceState storage toSt = _paceStates[to];
-                toSt.pace = uint104(_mergeByDaysLeft(toBal, toSt.pace, normalAmt, movedPace));
+                toSt.pace = uint104(_mergeWeightedDaysLeft(toBal, toSt.pace, normalAmt, movedPace));
 
                 if (movedSold > 0) {
                     (uint256 mergedSold, uint256 mergedStart) =
@@ -343,9 +343,13 @@ contract PPPToken is ERC20, IPPPToken {
     // Internal Pump Pace & Transit Helpers
     // -------------------------------------------------------------------------
 
-    /// @notice Merge incoming (inBal, inPace) into receiver (recvBal, recvPace) at max(daysLeft_recv, daysLeft_in), capped at PACE_CAP.
-    ///         Because merged = (recvBal + inBal) / max(d_recv, d_in) <= recvPace + inPace, sum(pumpPace) can NEVER increase.
-    function _mergeByDaysLeft(uint256 recvBal, uint256 recvPace, uint256 inBal, uint256 inPace)
+    /// @notice Merge incoming (inBal, inPace) into receiver (recvBal, recvPace) using balance-weighted daysLeft:
+    ///           daysLeft_new = (recvBal * dl_recv + inBal * dl_in) / (recvBal + inBal)
+    ///           mergedPace   = (recvBal + inBal)^2 / (recvBal^2 / recvPace + inBal^2 / inPace)
+    ///         Each denominator term rounds UP and the final division rounds DOWN so pace always rounds down.
+    ///         By Cauchy-Schwarz, mergedPace <= recvPace + inPace unconditionally (enforced explicitly too),
+    ///         and capped at PACE_CAP. Max supply 1e27 => (1e27)^2 = 1e54 << 2^256 - 1 (overflow-free).
+    function _mergeWeightedDaysLeft(uint256 recvBal, uint256 recvPace, uint256 inBal, uint256 inPace)
         internal
         pure
         returns (uint256 merged)
@@ -370,16 +374,19 @@ contract PPPToken is ERC20, IPPPToken {
             return 0;
         }
 
-        // Cross-multiply to compare daysLeft = bal / pace exactly with zero precision loss.
-        // Max supply 1e27 * PACE_CAP 3.33e23 = 3.33e50 << 2^256 - 1.
-        if (recvBal * inPace >= inBal * recvPace) {
-            // Receiver is slower or equal: keep receiver's daysLeft.
-            merged = ((recvBal + inBal) * recvPace) / recvBal;
-        } else {
-            // Incoming is slower: adopt incoming's daysLeft (neutralizes rate shells!).
-            merged = ((recvBal + inBal) * inPace) / inBal;
-        }
-        if (merged > PACE_CAP) merged = PACE_CAP;
+        // Exact integer ceiling of recvBal^2 / recvPace and inBal^2 / inPace (both >= 1).
+        uint256 wRecv = (recvBal * recvBal + recvPace - 1) / recvPace;
+        uint256 wIn = (inBal * inBal + inPace - 1) / inPace;
+        uint256 wSum = wRecv + wIn;
+        uint256 totalBal = recvBal + inBal;
+
+        // Floor division rounds pace down.
+        merged = (totalBal * totalBal) / wSum;
+
+        // Enforce min(PACE_CAP, recvPace + inPace) explicitly alongside Cauchy-Schwarz proof.
+        uint256 cap = recvPace + inPace;
+        if (cap > PACE_CAP) cap = PACE_CAP;
+        if (merged > cap) merged = cap;
     }
 
     function _handleRouterSell(address router, uint256 value, uint256 transitAmt) internal {
@@ -496,7 +503,7 @@ contract PPPToken is ERC20, IPPPToken {
         }
 
         // Linear exit: pumpPace stays constant as you sell (no geometric decay).
-        // Rate shells cannot speed up incoming coins thanks to max(daysLeft) merge in _mergeByDaysLeft.
+        // Rate shells and dust-griefing are both neutralized by balance-weighted daysLeft merge.
         if (!isDustExit) {
             st.soldInWindow = uint104(newSold);
             st.windowStart = uint48(newStart);
