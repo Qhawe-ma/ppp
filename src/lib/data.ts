@@ -338,13 +338,12 @@ export function useVault() {
 
 export type SellStatus = {
   totalBalance: bigint;
-  eligibleBal: bigint;
-  lockedBal: bigint;
-  windowCap: bigint;
+  pumpPace: bigint;
   soldInWindow: bigint;
   remainingToday: bigint;
   windowResetAt: bigint;
   dustExitAvailable: boolean;
+  daysLeft: bigint;
 };
 
 export function useSellStatus(token: Address | undefined, user: Address | undefined) {
@@ -359,16 +358,22 @@ export function useSellStatus(token: Address | undefined, user: Address | undefi
         abi: tokenAbi as never,
         functionName: "getDailySellStatus",
         args: [user!],
-      } as never)) as readonly [bigint, bigint, bigint, bigint, bigint, bigint, bigint, boolean];
+      } as never)) as readonly [bigint, bigint, bigint, bigint, bigint, boolean];
+      // Pump Pace 6-tuple: totalBalance, userPumpPace, soldInWindow, remainingToday, windowResetAt, dustExitAvailable
+      const daysLeft = (await (client as PublicClient).readContract({
+        address: token!,
+        abi: tokenAbi as never,
+        functionName: "pumpPaceDaysLeft",
+        args: [user!],
+      } as never)) as bigint;
       return {
         totalBalance: r[0],
-        eligibleBal: r[1],
-        lockedBal: r[2],
-        windowCap: r[3],
-        soldInWindow: r[4],
-        remainingToday: r[5],
-        windowResetAt: r[6],
-        dustExitAvailable: r[7],
+        pumpPace: r[1],
+        soldInWindow: r[2],
+        remainingToday: r[3],
+        windowResetAt: r[4],
+        dustExitAvailable: r[5],
+        daysLeft,
       };
     },
   });

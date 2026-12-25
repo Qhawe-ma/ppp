@@ -70,9 +70,7 @@ export function taxModeLabel(mode: number): string {
 export function errMsg(e: unknown): string {
   const anyE = e as { shortMessage?: string; message?: string };
   const m = anyE?.shortMessage || anyE?.message || String(e);
-  if (/DailySellCapExceeded/.test(m)) return "That sell is over today's cap. You can sell up to 10% of your balance, max 200,000 tokens.";
-  if (/InsufficientEligibleBalance/.test(m))
-    return "Not enough tokens you can sell yet. Tokens sent to you wait 48 hours.";
+  if (/DailySellCapExceeded/.test(m)) return "That sell is over your Pump Pace for today. You can sell 1/30 of your bag per 24 hours.";
   if (/User rejected|denied|rejected the request/i.test(m)) return "You rejected the transaction.";
   if (/InsufficientLaunchFee/.test(m)) return "Launch fee is too low. Refresh and try again.";
   if (/InvalidCreatorTax/.test(m)) return "Creator tax max is 3%.";

@@ -18,7 +18,7 @@ export type PreviewHolder = {
   label?: "lp" | "dev";
   balance: number;
   sharePct: number;
-  sellCapRemaining: number | null;
+  paceToday: number | null;
 };
 
 export type PreviewCoin = Coin & {
@@ -253,7 +253,7 @@ export function previewHolders(c: PreviewCoin): PreviewHolder[] {
       label: "lp",
       balance: lpBalance,
       sharePct: (lpBalance / SUPPLY) * 100,
-      sellCapRemaining: null,
+      paceToday: null,
     },
     {
       rank: 2,
@@ -261,7 +261,7 @@ export function previewHolders(c: PreviewCoin): PreviewHolder[] {
       label: "dev",
       balance: devBalance,
       sharePct: (devBalance / SUPPLY) * 100,
-      sellCapRemaining: Math.min(devBalance * 0.1, 200_000),
+      paceToday: devBalance / PACE_DAYS,
     },
   ];
   let remaining = SUPPLY - lpBalance - devBalance;
@@ -273,7 +273,7 @@ export function previewHolders(c: PreviewCoin): PreviewHolder[] {
       address: HOLDER_ADDRS[i],
       balance,
       sharePct: (balance / SUPPLY) * 100,
-      sellCapRemaining: Math.min(balance * 0.1, 200_000),
+      paceToday: balance / PACE_DAYS,
     });
   }
   return rows
@@ -281,6 +281,9 @@ export function previewHolders(c: PreviewCoin): PreviewHolder[] {
     .map((row, i) => ({ ...row, rank: i + 1 }));
 }
 
-export function sellCap(eligible: number): number {
-  return Math.min(eligible * 0.1, 200_000);
+export const PACE_DAYS = 30;
+
+/** Pump Pace: 1/30 of the bag per 24h, so every bag is out in 30 days. */
+export function pumpPace(balance: number): number {
+  return balance / PACE_DAYS;
 }

@@ -24,7 +24,7 @@ import {
   useWalletClient,
 } from "wagmi";
 import { formatUnits, isAddress, parseEventLogs, type Address, type Hex } from "viem";
-import { Home, Avatar, Graph, Change, Countdown, Tabs, fmt, type Coin } from "./Market";
+import { Home, Avatar, Graph, Change, Tabs, fmt, type Coin } from "./Market";
 import { CoinDetail, PreviewUnavailable } from "./Coin";
 import { previewCoin } from "./lib/previewCoins";
 import { useCoins, useLaunchFee, useSellStatus, useVault } from "./lib/data";
@@ -60,6 +60,21 @@ import {
   taxModeLabel,
   toNum,
 } from "./lib/format";
+
+// HH:MM until the Pump Pace window resets (24h after the first sell).
+function ResetHM({ to }: { to: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const mins = Math.max(0, Math.ceil((to - now / 1000) / 60));
+  return (
+    <time>
+      {String(Math.floor(mins / 60)).padStart(2, "0")}:{String(mins % 60).padStart(2, "0")}
+    </time>
+  );
+}
 
 const NAV_ICONS = {
   explore: Compass,
@@ -293,12 +308,11 @@ function Token({
   else if (!buy && amountIn && st && amountIn > st.totalBalance) error = "Insufficient " + c.symbol + " balance.";
   else if (!buy && amountIn && st && amountIn > st.remainingToday)
     error =
-      "Exceeds your remaining daily sell allowance of " +
+      "That's more than your Pump Pace for today. You can sell " +
       fmtTok(st.remainingToday) +
       " " +
       c.symbol +
-      (st.lockedBal > 0n ? " (" + fmtTok(st.lockedBal) + " locked from transfers, 48h)" : "") +
-      ".";
+      " right now.";
 
   async function submit() {
     if (!isConnected) return connect();
@@ -490,7 +504,7 @@ function Token({
             <TxLine tx={tx} />
           </section>
           <section className="panel stack">
-            <h2>Daily sell limit</h2>
+            <h2>Pump Pace</h2>
             {!isConnected ? (
               <>
                 <p>Connect your wallet to see how much you can sell today.</p>
@@ -499,30 +513,36 @@ function Token({
                 </button>
               </>
             ) : !st ? (
-              <p>{sell.error ? "Could not read your sell limit." : "Loading your sell limit…"}</p>
+              <p>{sell.error ? "Could not read your Pump Pace." : "Loading your Pump Pace…"}</p>
             ) : (
               <>
+                <p className="paceLine">
+                  You can sell <b>{fmtTok(st.remainingToday)}</b> today ·{" "}
+                  {resetAt ? (
+                    <>
+                      resets in <ResetHM to={resetAt} />
+                    </>
+                  ) : (
+                    "window starts on your first sell"
+                  )}{" "}
+                  · {st.dustExitAvailable ? "out now" : st.daysLeft > 0n ? "out in " + st.daysLeft.toString() + (st.daysLeft === 1n ? " day" : " days") : "out in 30 days"}
+                </p>
                 <Stat title="Sold today">
-                  {fmtTok(st.soldInWindow)} / {fmtTok(st.windowCap)}
+                  {fmtTok(st.soldInWindow)} / {fmtTok(st.pumpPace)}
                 </Stat>
-                <progress value={Number(st.soldInWindow)} max={Number(st.windowCap) || 1} />
-                <Stat title="Total balance">
+                <progress value={Number(st.soldInWindow)} max={Number(st.pumpPace) || 1} />
+                <Stat title="Your balance">
                   {fmtTok(st.totalBalance)} {c.symbol}
                 </Stat>
-                <Stat title="Can sell">{fmtTok(st.eligibleBal)}</Stat>
-                <Stat title="Waiting 48h">{fmtTok(st.lockedBal)}</Stat>
-                <Stat title="Remaining today">
-                  <span className="accent">{fmtTok(st.remainingToday)}</span>
-                </Stat>
-                <Stat title="Resets in">{resetAt ? <Countdown to={resetAt} /> : "Not started"}</Stat>
+                <Stat title="Pump Pace per day">{fmtTok(st.pumpPace)}</Stat>
                 {st.dustExitAvailable && (
                   <small className="accent">You hold 100 tokens or less, so you can sell all of it now.</small>
                 )}
               </>
             )}
-            <small>You can sell up to 10% of your balance per day, max 200,000 tokens.</small>
+            <small>Everyone can sell 1/30 of their bag per day. Every bag is out in 30 days.</small>
             <a className="muted" href="#how">
-              How the sell cap works <ArrowUpRight size={13} />
+              How Pump Pace works <ArrowUpRight size={13} />
             </a>
           </section>
         </div>
@@ -846,7 +866,7 @@ function Launch({ connect }: { connect: () => void }) {
                 <Tabs items={["1%", "3%", "5%", "10%"]} value={slip} on={setSlip} />
               </>
             )}
-            <p className="launchNote">Buy in on the first block. No free dev supply. Same daily sell cap as everyone else.</p>
+            <p className="launchNote">Buy in on the first block. No free dev supply. Same Pump Pace as everyone else. Out in 30 days.</p>
           </section>
         </div>
 
@@ -882,6 +902,7 @@ function Launch({ connect }: { connect: () => void }) {
             <Stat title="Pool">Uniswap v4</Stat>
             <Stat title="Supply">1B, no owner</Stat>
             <Stat title="Starting market cap">$4,500, liquidity locked</Stat>
+            <Stat title="Pump Pace">1/30 of the bag per day, out in 30 days</Stat>
             <Stat title="Launch fee">{feeEth ? "$3 (" + feeEth.toFixed(6) + " ETH)" : "$3 in ETH"}</Stat>
             <Stat title="Creator tax">{creatorTax}%</Stat>
             <Stat title="Dev buy">{devEth} ETH</Stat>
@@ -921,7 +942,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
   const { address: user, isConnected } = tx0;
   const ethBal = useBalance({ address: user, chainId: 4663, query: { enabled: Boolean(user) } });
   const [balances, setBalances] = useState<Record<string, bigint>>({});
-  const [remaining, setRemaining] = useState<Record<string, { rem: bigint; cap: bigint }>>({});
+  const [remaining, setRemaining] = useState<Record<string, { rem: bigint; pace: bigint }>>({});
   const [claimable, setClaimable] = useState<bigint>();
   const [tx, setTx] = useState<TxState>({ status: "idle" });
   const hold = tab === "Holdings",
@@ -933,7 +954,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
     let cancelled = false;
     (async () => {
       const b: Record<string, bigint> = {};
-      const r: Record<string, { rem: bigint; cap: bigint }> = {};
+      const r: Record<string, { rem: bigint; pace: bigint }> = {};
       await Promise.all(
         coins.map(async (c) => {
           try {
@@ -951,8 +972,6 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
                     { type: "uint256" },
                     { type: "uint256" },
                     { type: "uint256" },
-                    { type: "uint256" },
-                    { type: "uint256" },
                     { type: "bool" },
                   ],
                 },
@@ -961,7 +980,8 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
               args: [user],
             })) as readonly bigint[];
             b[c.address] = s[0];
-            r[c.address] = { rem: s[5], cap: s[3] };
+            // Pump Pace 6-tuple: [0] balance, [1] pace, [2] sold, [3] remaining today, [4] reset, [5] dust
+            r[c.address] = { rem: s[3], pace: s[1] };
           } catch {
             /* ignore */
           }
@@ -1104,7 +1124,7 @@ function Dashboard({ tab, connect, coins }: { tab: string; connect: () => void; 
                       </td>
                       <td>
                         {remaining[c.address]
-                          ? fmtTok(remaining[c.address].rem) + " / " + fmtTok(remaining[c.address].cap)
+                          ? fmtTok(remaining[c.address].rem) + " / " + fmtTok(remaining[c.address].pace)
                           : "—"}
                       </td>
                     </>
@@ -1149,14 +1169,17 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
       </p>
 
       <section className="howCard">
-        <h2>Anti-dump sell cap</h2>
+        <h2>Pump Pace</h2>
         <p>
-          Holders can sell up to 10% of their eligible balance per 24 hours, capped at 200,000 tokens.
+          Everyone can sell 1/30 of their bag every 24 hours. Big bag or small, you're fully out in 30 days. If you buy a coin, you're in it for the ride.
         </p>
         <ul>
-          <li>Small balances, 100 tokens or less, can exit anytime.</li>
-          <li>Tokens transferred in wait 48 hours before selling.</li>
-          <li>Wallet-to-wallet transfers are always open.</li>
+          <li>There's no cap. A bigger bag sells more each day, but still takes 30 days.</li>
+          <li>Splitting across wallets doesn't help. Your sell speed moves with the coins when you send them.</li>
+          <li>Coins you receive sell right away, at the sender's pace. No waiting period.</li>
+          <li>Sending coins to another wallet is never blocked.</li>
+          <li>Hold 100 tokens or less and you can sell all of it.</li>
+          <li>Your daily window resets 24 hours after your first sell.</li>
         </ul>
       </section>
 
@@ -1377,12 +1400,12 @@ export default function App() {
               <b>PPP</b>
             </a>
             <p>
-              Player Pump Player. Fair memecoin launches on Robinhood Chain with locked liquidity and a 10% daily sell cap.
+              Player Pump Player. Fair memecoin launches on Robinhood Chain with locked liquidity and Pump Pace, a 30 day exit for every bag.
             </p>
             <div className="footerPills">
               <span>Chain 4663</span>
               <span>Uniswap v4</span>
-              <span>10% / 200k Daily Cap</span>
+              <span>Pump Pace · 30 day exit</span>
             </div>
           </div>
           <div className="footerCol">
@@ -1417,6 +1440,9 @@ export default function App() {
             <p>1B supply, no owner</p>
             <p>Starts at $4,500</p>
             <p>Liquidity stays locked</p>
+            <p>Pump Pace: sell 1/30 of your bag per day</p>
+            <p>Every bag is out in 30 days</p>
+            <p>Splitting wallets doesn't speed it up</p>
             <p>1% fee, split 50 / 30 / 20</p>
           </div>
         </div>

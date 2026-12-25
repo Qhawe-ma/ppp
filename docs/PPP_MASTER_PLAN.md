@@ -4,9 +4,9 @@
 >
 > | Rule | Hardened v2 value |
 > | :--- | :--- |
-> | **Daily sell cap** | `min(10% of eligible balance, 200,000 tokens)` per wallet per rolling 24h (`CAP_BPS = 1000`, `HARD_CAP = 200_000e18`), snapshotted at window start |
-> | **Dust exit** | Total balance `<= 100` tokens (`DUST_THRESHOLD = 100e18`) may sell 100% of its eligible balance in one swap |
-> | **Transfer-in lock** | Tokens received by wallet-to-wallet transfer are locked from selling for **48h** (`TRANSFER_LOCK_DURATION = 172_800`, 9 x 6h buckets). Only the received amount is locked; transfers themselves are never blocked |
+> | **Pump Pace** | Every holder can sell **1/30 of their bag per 24h** (`PACE_DAYS = 30`). Every bag, any size, is fully out in **30 days**. **No token cap** (the old `min(10%, 200,000)` cap and `HARD_CAP` / `CAP_BPS` / `PACE_CAP` are removed). The 24h window starts at the first sell and resets 24h later |
+> | **Dust exit** | Total balance `<= 100` tokens (`DUST_THRESHOLD = 100e18`) may sell 100% of its balance in one swap, outside Pump Pace |
+> | **Sell speed travels with coins** | Wallet-to-wallet transfers are never blocked. A transfer moves a proportional share of the sender's Pump Pace and current-window sells to the receiver. The receiver merges by balance-weighted days left, so total speed never grows and splitting wallets does not speed up the exit. Received coins sell right away at the inherited pace. **The 48h transfer-in lock is removed** (`TRANSFER_LOCK_DURATION`, `eligibleBalance`, `lockedTransferInBalance` no longer exist) |
 > | **Creator tax** | Optional, immutable, `0%–3%` (`MAX_CREATOR_TAX_BPS = 300`). Max total swap fee `4%` (`3%` creator + `1%` PPP) |
 > | **1% PPP fee split** | `50%` Protocol Treasury / `30%` `$PPP` Buy & Burn pot / `20%` 24h Community Pump pot (`PPPFeeVault`) |
 > | **$PPP Buy & Burn** | `executePppBuyAndBurn(minTokensOut)` is **treasury-only** (manual, at the treasury's chosen time). The pot accumulates as ETH and is never withdrawable as ETH |
@@ -14,7 +14,7 @@
 > | **Atomic Dev Buy** | Optional: `launchToken(params, devBuyEth, minDevTokensOut)` buys in the launch tx with the creator's own ETH; zero free dev tokens |
 > | **Launch** | `$3` launch fee (live Chainlink ETH/USD), `$4,500` starting FDV, `1,000,000,000` fixed supply, ownerless, 100% permanently locked Uniswap v4 LP |
 > | **Frontend** | The `Qhawe-ma/ppp` UI (Vite + React + TypeScript, exact `#CCFF00` / `rgb(204, 255, 0)` accent) wired with `wagmi` + `viem` + TanStack Query to Robinhood Chain Mainnet (`4663`). The Vite frontend lives at the repository root. Configure `VITE_PPP_FACTORY_ADDRESS`, `VITE_PPP_HOOK_ADDRESS`, `VITE_PPP_FEE_VAULT_ADDRESS`, `VITE_PPP_TOKEN_ADDRESS`, `VITE_ROBINHOOD_RPC_URL` in the root `.env` after running `DeployMainnet.s.sol` (mainnet `4663` only). Until configured, the site shows empty live data and disables transactions. |
-> | **Tests** | `52/52` Foundry tests pass on a Robinhood Chain Mainnet fork. Nothing deployed yet. |
+> | **Tests** | `64/64` Foundry tests pass on a Robinhood Chain Mainnet fork (Pump Pace, no cap). Nothing deployed yet. |
 
 > **Instructions for the Executing AI / Engineering Agent**
 > Read this entire specification before writing any code. Every parameter, security rule, and constraint in this document has been finalized through multi-pass architecture review.
@@ -36,7 +36,7 @@ Every token launches **directly into a Uniswap v4 pool** at a **$4,500 starting 
 2. **Open Wallet-to-Wallet Transfers:** Standard ERC-20 transfers between wallets are **never** blocked.
 3. **Predictable, Fixed Fees:** Zero decaying taxes, zero surprise surge fees, zero pool-level sell freezes.
 4. **Permanently Locked LP:** Liquidity is created exclusively by `PPPFactory` at launch and permanently locked via Uniswap v4 Hook rules (`beforeAddLiquidity` + `beforeRemoveLiquidity`).
-5. **Clean Separation of Concerns:** `PPPToken` enforces the daily sell cap and 48h transfer-in exclusion directly on `PoolManager` transfers; `PPPHook` handles fees and permanent LP locks.
+5. **Clean Separation of Concerns:** `PPPToken` enforces Pump Pace directly on `PoolManager` transfers; `PPPHook` handles fees and permanent LP locks.
 
 ---
 
@@ -83,7 +83,7 @@ Every token launches **directly into a Uniswap v4 pool** at a **$4,500 starting 
 | **PPP Launchpad Fee** | `1%` (`100` bps) | Fixed on every buy and every sell; routed to PPP treasury |
 | **Optional Creator Tax** | `0%` to `3%` (`0`–`300` bps) | Chosen at launch, **immutable forever** |
 | **Creator Tax Destination** | `Creator` OR `Holders` | Chosen at launch, **immutable forever** |
-| **Daily Sell Limit** | `min(10% of eligible balance, 200,000 tokens)` | Per wallet per rolling 24h (`86,400s`); **no rollover / no stacking** |
+| **Pump Pace** (was Daily Sell Limit) | `1/30 of the bag per 24h`, no cap | Every bag exits in 30 days; speed travels with transferred coins |
 | **Minimum Sell** | None | Multiple partial sells allowed up to `windowCap` |
 | **Dust Exit** | `<= 100 tokens` (`100 * 1e18`) | Wallet with balance `<= 100` tokens may sell `100%` in one swap |
 | **Surprise / Surge / Decaying Fees** | **NONE** | Strictly forbidden |
@@ -113,12 +113,14 @@ In Uniswap v4, native ETH is `Currency.wrap(address(0))`, so **`currency0 = ETH`
    - **Mode `CREATOR` (`1`–`300` bps):** Extra ETH fee share is credited to the creator's pull-claimable balance in `PPPFeeVault` (pull-over-push so a reverting creator contract can never block swaps).
    - **Mode `HOLDERS_BURN` (`1`–`300` bps):**
      - Automatically burns the tax portion of `PPPToken` (`currency1`) on every buy and sell (sending to `0x000000000000000000000000000000000000dEaD` or calling `_burn`), reducing circulating supply on every trade in O(1) gas.
-     - **Exempt `PPPHook` from `PPPToken`'s sell cap and 48h transfer-in lock** because the holders-burn path moves tokens from `PoolManager` to `PPPHook` before burning.
+     - **Exempt `PPPHook` from `PPPToken`'s Pump Pace accounting** because the holders-burn path moves tokens from `PoolManager` to `PPPHook` before burning.
      - **4-Way Return-Delta Fuzzing Required:** Explicitly handle and fuzz all 4 Uniswap v4 swap combinations (`exactIn`/`exactOut` x `buy`/`sell`) so specified vs. unspecified currency deltas balance to zero on every swap.
 
 ---
 
 ## 5. Anti-Dump Engine & Anti-Bypass Guardrails (Clean v3 `PoolManager` Model)
+
+> **Superseded by Pump Pace (see the current-rules table at the top).** Section 5 below describes the old `min(10%, 200k)` daily cap and 48h transfer-in lock. Pump Pace today: buying `X` from `PoolManager` adds `X / 30` pace; selling keeps pace constant; wallet-to-wallet transfers move pace and window sells proportionally and the receiver merges by balance-weighted days left; routers pass pace through in the same transaction and end at 0; `DEAD` and the zero address get no pace from fee burns; dust exit at `<= 100` tokens. Views: `pumpPace`, `pumpPaceRemaining`, `pumpPaceDaysLeft`, `windowResetAt`, and `getDailySellStatus` (6-tuple: totalBalance, userPumpPace, soldInWindow, remainingToday, windowResetAt, dustExitAvailable).
 
 ### 5.1 Why Classification Uses `PoolManager` Directly (Not a Hook Flag)
 In Uniswap v4 flash accounting, `beforeSwap` and `afterSwap` run inside `PoolManager.swap()` using virtual deltas, while ERC-20 `settle`/`take` transfers typically execute after `swap()` returns inside the router's `unlockCallback()` (confirm exact ordering in the Phase 1 fork spike).
@@ -171,6 +173,8 @@ On any **Pool Sell (`to == PoolManager`)** of `sellAmount` by seller `w`:
 
 ## 6. Known Theoretical Limits, Liquidity Dynamics & External Tool Risks
 
+> **Note:** written for the old `min(10%, 200k)` cap and 48h lock. Under Pump Pace every bag sells 1/30 a day and is out in 30 days, with no cap.
+
 Be 100% transparent about these real bounds in architecture, testing, and user-facing copy:
 1. **Multi-Wallet Sybil Splitting (Including Block-0 Buys):**
    - An insider who buys across 250 wallets directly from the pool at launch gets **immediate eligibility** on all 250 wallets (no 48h delay), allowing `250 * min(10%, 200k)` per day across those wallets (and buying `<= 100` tokens per wallet across many wallets grants immediate 100% dust exit on each wallet).
@@ -183,7 +187,7 @@ Be 100% transparent about these real bounds in architecture, testing, and user-f
 4. **GMGN / Honeypot Scanner Risk (MUST TEST ON MAINNET CANARY):**
    - Automated token scanners (including GMGN, GoPlus, Honeypot.is) often simulate buying tokens and immediately selling **100%** of the test balance. A sell that reverts above `10%` or `200k` **may trigger a false-positive "honeypot" warning** unless the simulated buy is `<= 100` tokens (dust exit) or the scanner understands PPP's cap!
    - **Action Required:** Run a quiet `$3` Mainnet (`4663`) canary token launch first (before public promotion) to verify GMGN's routing and honeypot scanner live (and if needed, coordinate with GMGN / verify how small-amount simulations behave with the `1,000`-token dust exit).
-5. **Accurate Marketing Language:** Claim only what code guarantees: **"Permanently locked Uniswap v4 LP (zero LP rug), ownerless renounced token, fixed predictable fees, and on-chain `min(10%, 200k)` daily sell caps per wallet."**
+5. **Accurate Marketing Language:** Claim only what code guarantees: **"Permanently locked Uniswap v4 LP (zero LP rug), ownerless renounced token, fixed predictable fees, and on-chain Pump Pace: everyone sells 1/30 of their bag per day and is out in 30 days."**
 
 ---
 
@@ -193,7 +197,7 @@ Be 100% transparent about these real bounds in architecture, testing, and user-f
 contracts/
 ├── src/
 │   ├── PPPFactory.sol          # Launches PPPToken + initializes Uniswap v4 pool at $4,500 MC ($3 fee)
-│   ├── PPPToken.sol            # Ownerless ERC-20: PoolManager buy/sell classification, snapshot 24h cap, 48h transfer-in lock
+│   ├── PPPToken.sol            # Ownerless ERC-20: PoolManager buy/sell classification, Pump Pace (1/30 per day, speed travels with transfers)
 │   ├── PPPHook.sol             # Singleton Uniswap v4 Hook: permanent LP lock + fixed 1% / optional 0–3% fees
 │   ├── PPPFeeVault.sol         # Protocol treasury & pull-based creator fee claims
 │   ├── interfaces/
@@ -218,6 +222,8 @@ contracts/
 
 ## 8. Reference Math Sanity Checks
 
+> **Note:** written for the old `min(10%, 200k)` cap and 48h lock. Under Pump Pace every bag sells 1/30 a day and is out in 30 days, with no cap.
+
 - **Early Buyer ($100 at ~$5k MC):** Buys ~`20,000,000` tokens (`2%` supply). `10%` = `2M`, capped at **`200,000` tokens/day**.
 - **Mid/Late Buyer ($100 at $1M MC):** Buys `100,000` tokens. `10%` = **`10,000` tokens/day** (`< 200k`).
 - **Dust Bag (`<= 100` tokens):** Dust exit allows selling **`100%` in 1 swap**.
@@ -226,6 +232,8 @@ contracts/
 ---
 
 ## 9. Mandatory Foundry Security & Fuzz Test Matrix
+
+> **Note:** written for the old `min(10%, 200k)` cap and 48h lock. Under Pump Pace every bag sells 1/30 a day and is out in 30 days, with no cap.
 
 1. `test_Spike_V4SettleTakeOrderingAndDeltaNetting`: Live fork test confirming exact `PoolManager` transfer timing (`settle`/`take` after `afterSwap`), UniversalRouter/Permit2 direct-hop behavior, and EIP-1153 support.
 2. `test_InitialSingleSidedLP_TickDirectionAndAmounts`: Verifies `PPPFactory.launchToken()` mints `1B` tokens into `[MIN_TICK_ALIGNED, startTick]` with `0` ETH required at `$4,500` FDV, and ETH buys move tick downward cleanly.
@@ -255,8 +263,8 @@ contracts/
 - **Indexer:** Ponder / Envio / Subgraph listening to `PPPFactory.TokenLaunched` and `PoolManager.Swap`.
 - **Pages:**
   1. **Launch Feed:** Live PPP coins, market cap, 24h volume, immutable creator tax badge (`0%–3%` Creator/Holders), `Locked LP` badge.
-  2. **1-Click Launch Page:** Metadata, IPFS image, optional Creator Tax (`0%–3%`) + destination toggle (`Creator` / `Holders`), transparent summary (`$3` fee, `$4,500` MC, `1B` supply, `1%` PPP fee, permanent LP lock, `min(10%, 200k)` daily sell cap).
-  3. **Token Trade Page:** Live chart, Uniswap v4 swap panel, **Live "Your Daily Sell Gauge"** (Total vs. Eligible balance, 48h transfer-in pending unlock, remaining daily sell limit in tokens + USD, reset countdown, dust-exit indicator), and direct `gmgn.ai/?chain=robinhood` link.
+  2. **1-Click Launch Page:** Metadata, IPFS image, optional Creator Tax (`0%–3%`) + destination toggle (`Creator` / `Holders`), transparent summary (`$3` fee, `$4,500` MC, `1B` supply, `1%` PPP fee, permanent LP lock, `1/30 per day Pump Pace, 30-day exit).
+  3. **Token Trade Page:** Live chart, Uniswap v4 swap panel, **Live "Your Daily Sell Gauge"** (Pump Pace: "You can sell X today, resets in HH:MM, out in N days", sold today vs pace, reset countdown, dust-exit indicator), and direct `gmgn.ai/?chain=robinhood` link.
   4. **Creator Dashboard:** Launched coins + 1-click **Claim Creator Fees** from `PPPFeeVault`.
 
 ---

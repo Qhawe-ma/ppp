@@ -2412,6 +2412,18 @@ dialog::backdrop {
   margin: 0;
   color: #c2410c;
 }
+.paceLine {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.paceLine b {
+  color: var(--ink);
+}
 .previewTrade .btn:disabled {
   opacity: 1;
   background: var(--surface-2);

@@ -2,12 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, Copy, LockKeyhole } from "lucide-react";
 import { Avatar, Change, Tabs, fmt } from "./Market";
 import { fmtPrice, shortAddr, shortUsd } from "./lib/format";
-import {
-  previewHolders,
-  previewTrades,
-  sellCap,
-  type PreviewCoin,
-} from "./lib/previewCoins";
+import { PACE_DAYS, previewHolders, previewTrades, pumpPace, type PreviewCoin } from "./lib/previewCoins";
 
 const FRAMES: Record<string, number> = { "15m": 900, "1H": 3600, "4H": 14400, "24H": 86400, ALL: Infinity };
 const PREVIEW_BALANCE = 1_250_000;
@@ -166,7 +161,8 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
   const feePct = 1 + taxPct;
   const parsed = Number(amount);
   const valid = amount.trim() !== "" && Number.isFinite(parsed) && parsed > 0;
-  const cap = sellCap(PREVIEW_BALANCE);
+  const pace = pumpPace(PREVIEW_BALANCE);
+  const PREVIEW_RESET = "18:42"; // example countdown for preview coins
   const priceEth = ethUsd > 0 ? coin.priceUsd / ethUsd : 0;
   const expected = !valid
     ? 0
@@ -177,7 +173,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
       : priceEth > 0
         ? parsed * priceEth * (1 - feePct / 100)
         : 0;
-  const sellBlocked = !buy && valid && parsed > cap;
+  const sellBlocked = !buy && valid && parsed > pace;
 
   async function copyAddress() {
     try {
@@ -209,7 +205,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
             {copied ? "Copied" : "Copy"}
           </button>
           <span className="previewPill">Preview</span>
-          <span className="capPill">10% / 200k cap</span>
+          <span className="capPill">Pump Pace · 30 days</span>
         </div>
       </div>
 
@@ -231,8 +227,8 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
           <dd>{coin.holders}</dd>
         </div>
         <div>
-          <dt>Sell Cap</dt>
-          <dd>10% / 200k</dd>
+          <dt>Pump Pace</dt>
+          <dd>1/30 a day</dd>
         </div>
         <div>
           <dt>Creator Tax</dt>
@@ -278,7 +274,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
             />
           </label>
           <div className="previewPresets">
-            {(buy ? ["0.05", "0.1", "0.25", "0.5"] : ["25%", "50%", "10% Cap"]).map((preset) => (
+            {(buy ? ["0.05", "0.1", "0.25", "0.5"] : ["25%", "50%", "Max today"]).map((preset) => (
               <button
                 type="button"
                 key={preset}
@@ -286,7 +282,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
                   if (buy) setAmount(preset);
                   else if (preset === "25%") setAmount(String(PREVIEW_BALANCE * 0.25));
                   else if (preset === "50%") setAmount(String(PREVIEW_BALANCE * 0.5));
-                  else setAmount(String(cap));
+                  else setAmount(String(Math.floor(pace)));
                 }}
               >
                 {buy ? preset + " ETH" : preset}
@@ -303,16 +299,17 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
               <b>1% + {fmt(taxPct)}% tax</b>
             </p>
             <p>
-              <span>Daily sell cap</span>
-              <b>10% of balance, max 200,000</b>
-            </p>
-            <p>
-              <span>You can sell today</span>
-              <b>{tok(cap)} {coin.symbol}</b>
+              <span>Pump Pace</span>
+              <b>1/30 of your bag per day</b>
             </p>
           </div>
-          {sellBlocked && <p className="previewWarn">That sell is over today's cap of {tok(cap)} {coin.symbol}.</p>}
-          <small>Tokens sent to you by another wallet wait 48 hours before you can sell them. Preview balance: {tok(PREVIEW_BALANCE)} {coin.symbol}.</small>
+          {!buy && (
+            <p className="paceLine">
+              You can sell <b>{tok(pace)}</b> today · resets in {PREVIEW_RESET} · out in {PACE_DAYS} days
+            </p>
+          )}
+          {sellBlocked && <p className="previewWarn">That sell is over today's Pump Pace of {tok(pace)} {coin.symbol}.</p>}
+          <small>Coins sent to you sell right away at the sender's pace. Preview balance: {tok(PREVIEW_BALANCE)} {coin.symbol}.</small>
           <button className="btn primary" type="button" disabled>
             Preview mode — launches soon
           </button>
@@ -393,7 +390,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
                   <span>
                     {tok(h.balance)} {coin.symbol}
                   </span>
-                  <span>24h cap {h.sellCapRemaining === null ? "Locked" : tok(h.sellCapRemaining)}</span>
+                  <span>Can sell today {h.paceToday === null ? "—" : tok(h.paceToday)}</span>
                 </p>
               </article>
             ))}
@@ -420,7 +417,7 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
                     </td>
                     <td>{tok(h.balance)}</td>
                     <td>{h.sharePct.toFixed(2)}%</td>
-                    <td>{h.sellCapRemaining === null ? "Locked" : tok(h.sellCapRemaining)}</td>
+                    <td>{h.paceToday === null ? "—" : tok(h.paceToday)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -433,9 +430,9 @@ export function CoinDetail({ coin, ethUsd }: { coin: PreviewCoin; ethUsd: number
             <p>{coin.description}</p>
             <ul>
               <li>1 billion tokens. Liquidity stays locked in Uniswap v4.</li>
-              <li>You can sell up to 10% of your balance per day, max 200,000 tokens.</li>
+              <li>Pump Pace: everyone can sell 1/30 of their bag per day, so everyone is out in 30 days.</li>
               <li>Creator tax is {taxPct ? taxPct + "%" : "0%"}. The launchpad fee is 1%.</li>
-              <li>You can always send tokens to another wallet. Those tokens wait 48 hours before they can be sold.</li>
+              <li>You can always send tokens to another wallet. Sell speed moves with the coins, so splitting wallets doesn't help.</li>
               <li>This is preview data. It goes away when a real coin launches.</li>
             </ul>
             <p className="flex items-center gap-2">

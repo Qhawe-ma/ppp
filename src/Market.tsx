@@ -344,7 +344,7 @@ export function Home({
                   <b>{c.taxMode ? c.creatorTaxBps / 100 + "%" : "0%"}</b> tax
                 </span>
                 <span>
-                  <b>10%</b> cap
+                  <b>30d</b> exit
                 </span>
               </div>
             </article>

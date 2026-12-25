@@ -1,6 +1,6 @@
 # PPP — Player Pump Player
 
-A memecoin launchpad for **Robinhood Chain Mainnet (chain ID 4663)**. Creators launch a coin in one transaction. The coin goes straight into a Uniswap v4 pool whose liquidity is locked forever. Every wallet gets a daily limit on how much it can sell.
+A memecoin launchpad for **Robinhood Chain Mainnet (chain ID 4663)**. Creators launch a coin in one transaction. The coin goes straight into a Uniswap v4 pool whose liquidity is locked forever. Every holder sells on Pump Pace: 1/30 of their bag per day, so every bag is out in 30 days.
 
 > **Network:** Robinhood Chain **Mainnet (4663)** only. There is no testnet setup. The tests run against a copy ("fork") of live mainnet, so they use the real Uniswap v4 and Chainlink contracts.
 >
@@ -26,9 +26,9 @@ Anyone can then buy and sell the coin on Uniswap, on GMGN, or on the PPP website
 | **$3 launch fee** | The creator pays a fee worth **$3 in ETH**. The contract converts $3 to ETH with the live **Chainlink ETH/USD** price. If you send more than the fee, the extra ETH is refunded automatically. |
 | **$4,500 starting market cap** | The pool opens at a price that values all 1B tokens at $4,500. |
 | **100% locked liquidity** | All tokens go into the pool, and liquidity can never be removed. |
-| **Daily sell limit** | Each wallet can sell at most **10% of its eligible balance, or 200,000 tokens, whichever is smaller**, per rolling 24 hours. The limit is fixed ("snapshotted") when the wallet's first sell opens a 24h window. Buying more during that window does not raise it. When the 24 hours end, the next sell opens a fresh window with a fresh limit. |
-| **48h transfer-in lock** | Tokens you **buy** from the pool can be sold right away (within the daily limit). Tokens you **receive from another wallet** cannot be sold for **48 hours**. Only the received amount is locked, so sending someone a few tokens cannot freeze their existing bag. This stops someone from moving tokens to fresh wallets to get around the daily limit. Sending tokens to other wallets is never blocked. |
-| **Dust exit** | A wallet holding **100 tokens or fewer** can sell **all of its eligible tokens at once**. This lets small holders leave completely. |
+| **Pump Pace** | Every holder can sell **1/30 of their bag per 24 hours**. Every bag, big or small, is fully out in **30 days**. There is no token cap. The 24h window starts at your first sell and resets 24 hours later. |
+| **Sell speed travels with the coins** | When coins move wallet to wallet, a proportional share of the sender's Pump Pace (and of any sells already made in the current window) moves with them. The receiver's finish date becomes a balance-weighted blend of both bags, so the total sell speed across wallets never goes up. Splitting a bag across wallets does not get it out faster. Received coins can be sold right away at the inherited pace. There is **no 48h transfer-in lock**. |
+| **Dust exit** | A wallet holding **100 tokens or fewer** can sell **all of it at once**, outside Pump Pace. |
 | **1% swap fee (50/30/20 split)** | Every buy and sell pays a fixed **1% PPP fee in ETH**. PPPFeeVault splits it: **50%** Protocol Treasury, **30%** $PPP Buy & Burn pot, **20%** 24h Community Pump pot. Both pots can only ever buy tokens on Uniswap v4 and burn them to the burn address; neither can be withdrawn as ETH. |
 | **Manual $PPP Buy & Burn** | The 30% pot builds up as ETH. Only the **treasury** can trigger it (executePppBuyAndBurn), whenever it chooses. |
 | **24h Community Pump** | Once every 24 hours, the **treasury** hand-picks one community coin and triggers executeDailyPump. The 20% pot buys that coin and burns it. |
@@ -38,7 +38,7 @@ Anyone can then buy and sell the coin on Uniswap, on GMGN, or on the PPP website
 
 ### Honest limits
 
-- The daily limit applies **per wallet**. One person using many wallets can sell more in total. The 48h transfer-in lock makes this slower and more expensive, but it does not make it impossible.
+- Pump Pace follows the coins, so moving a bag to other wallets after buying does not speed up the exit. One person who **buys from the pool in many fresh wallets up front** still gets 1/30 per day in each of those wallets. No on-chain rule can stop that, but it has to be planned before buying and costs more.
 - Smart contracts cannot stop a price from falling. They only slow down how fast one wallet can sell.
 
 ---
@@ -53,7 +53,7 @@ ppp/                             ← Qhawe-ma/ppp repository root
 ├── contracts/                 ← Solidity smart contracts (Foundry)
 │   ├── src/
 │   │   ├── PPPFactory.sol     ← launches coins, charges the $3 fee, creates the pool, optional Atomic Dev Buy
-│   │   ├── PPPToken.sol       ← the coin: 10%/200k daily sell limit, 48h transfer-in lock, 100-token dust exit
+│   │   ├── PPPToken.sol       ← the coin: Pump Pace (1/30 of the bag per 24h, 30-day exit, speed travels with transfers), 100-token dust exit
 │   │   ├── PPPHook.sol        ← Uniswap v4 hook: locked LP, 1% fee, creator tax 0-3% / burn
 │   │   ├── PPPFeeVault.sol    ← 50/30/20 fee split; creator claims; treasury-only buy & burn and daily pump
 │   │   ├── interfaces/        ← interfaces used by the contracts
@@ -62,7 +62,7 @@ ppp/                             ← Qhawe-ma/ppp repository root
 │   │   └── DeployMainnet.s.sol← deploys everything to mainnet 4663 and wires it together
 │   ├── test/                  ← 52 tests that run on a live mainnet fork
 │   │   ├── spike/             ← Phase 1 checks of the live Uniswap v4 contracts
-│   │   ├── unit/              ← rules: launch, fees, daily cap, locks, dust exit, burn
+│   │   ├── unit/              ← rules: launch, fees, Pump Pace, dust exit, burn
 │   │   ├── security/          ← bypass attempts, locked LP, access control
 │   │   ├── invariant/         ← random sequences of actions that must never break the rules
 │   │   ├── frontend/          ← checks that the website's swap encoding works on the live router
@@ -242,7 +242,7 @@ The UI is the `Qhawe-ma/ppp` design (dark fintech layout, official PPP logo, exa
 
 - **Explore (`#explore`)**: the 24h Community Pump hero shows the live `dailyPumpPot` and a countdown to `nextPumpTime`. Coins are discovered from `PPPFactory` `TokenLaunched` logs. Market cap and price come from the pool price (`StateView.getSlot0`) x live Chainlink ETH/USD; 24h volume and charts come from Uniswap v4 `Swap` logs. Grid/list toggle, search, and a local watchlist.
 - **Launch (`#launch`)**: name, ticker, image/metadata URL, optional creator tax (**0-3%**) with destination (None / Creator ETH / Auto-Burn for Holders), and an optional **Atomic Dev Buy** (toggle + ETH amount + presets + slippage). It shows the live $3 launch fee from `getLaunchFeeWei()` and calls `launchToken(params)` or `launchToken(params, devBuyEth, minDevTokensOut)`.
-- **Token (`#token/<address>`)**: coin stats, creator tax, Blockscout and GMGN links, a real price / market-cap chart, and a **Buy / Sell** panel. Quotes come from the Uniswap v4 Quoter; swaps go through the UniversalRouter (`V4_SWAP`). Sells need two approvals first: the token to Permit2, then Permit2 to the UniversalRouter. The panel blocks sells above your remaining daily allowance. The **Daily Sell Gauge** reads `PPPToken.getDailySellStatus()` live: total, eligible, locked (48h transfer-in), sold / window cap, remaining today, reset countdown, and the 100-token dust-exit badge.
+- **Token (`#token/<address>`)**: coin stats, creator tax, Blockscout and GMGN links, a real price / market-cap chart, and a **Buy / Sell** panel. Quotes come from the Uniswap v4 Quoter; swaps go through the UniversalRouter (`V4_SWAP`). Sells need two approvals first: the token to Permit2, then Permit2 to the UniversalRouter. The panel blocks sells above your remaining daily allowance. The **Pump Pace** panel reads `PPPToken.getDailySellStatus()` live (a 6-tuple: total balance, Pump Pace, sold in window, remaining today, window reset time, dust-exit flag) plus `pumpPaceDaysLeft()`, and shows "You can sell X today, resets in HH:MM, out in N days".
 - **Profile / Creator fees (`#profile`, `#fees`)**: real ETH balance, holdings with live balances and remaining daily allowance, coins you launched, and claimable creator fees (`PPPFeeVault.creatorBalances(you)`) with a `claimCreatorFees()` button.
 - Every transaction shows its real status and a Blockscout `/tx/...` link.
 

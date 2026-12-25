@@ -32,32 +32,6 @@
   },
   {
     "type": "function",
-    "name": "BPS_DENOM",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "CAP_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "DAILY_WINDOW",
     "inputs": [],
     "outputs": [
@@ -65,6 +39,19 @@
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "DEAD",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -84,7 +71,7 @@
   },
   {
     "type": "function",
-    "name": "HARD_CAP",
+    "name": "PACE_DAYS",
     "inputs": [],
     "outputs": [
       {
@@ -98,19 +85,6 @@
   {
     "type": "function",
     "name": "TOTAL_SUPPLY",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "TRANSFER_LOCK_DURATION",
     "inputs": [],
     "outputs": [
       {
@@ -203,25 +177,6 @@
   },
   {
     "type": "function",
-    "name": "eligibleBalance",
-    "inputs": [
-      {
-        "name": "account",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "factory",
     "inputs": [],
     "outputs": [
@@ -250,17 +205,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "eligibleBal",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "lockedBal",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "windowCap",
+        "name": "userPumpPace",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -275,7 +220,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "windowResetAt",
+        "name": "windowResetAt_",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -302,25 +247,6 @@
   },
   {
     "type": "function",
-    "name": "lockedTransferInBalance",
-    "inputs": [
-      {
-        "name": "account",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "locked",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "name",
     "inputs": [],
     "outputs": [
@@ -341,6 +267,63 @@
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pumpPace",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pumpPaceDaysLeft",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pumpPaceRemaining",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -423,6 +406,25 @@
       }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "windowResetAt",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "event",
@@ -585,27 +587,6 @@
     "type": "error",
     "name": "ExceedsRouterTransit",
     "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "InsufficientEligibleBalance",
-    "inputs": [
-      {
-        "name": "seller",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "attempted",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "eligible",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ]
   },
   {
     "type": "error",
