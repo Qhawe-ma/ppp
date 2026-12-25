@@ -19,17 +19,18 @@ contract PPPSecurityTest is PPPTestBase {
         _setUpForkAndProtocol();
     }
 
-    // Test #9: Wallet-hopping blocked (Wallet A sells 200k, sends 10M to fresh Wallet B -> B reverts for 48h)
+    // Test #9: Wallet-hopping mid-window blocked (soldInWindow travels with Pump Pace -> B has 0 remaining today)
     function test_Bypass_WalletHoppingBlocked() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactIn(alice, key, 0.25 ether); // > 50M tokens
 
-        _sellExactIn(alice, token, key, 200_000e18);
+        uint256 pace = token.PACE_CAP();
+        _sellExactIn(alice, token, key, pace);
 
+        // Alice transfers 10M to fresh Bob mid-window: Bob inherits both pace and soldInWindow (0 remaining!)
         vm.prank(alice);
         token.transfer(bob, 10_000_000e18);
-        assertEq(token.eligibleBalance(bob), 0);
-        assertEq(token.lockedTransferInBalance(bob), 10_000_000e18);
+        assertEq(token.pumpPaceRemaining(bob), 0, "fresh wallet must inherit exhausted window");
 
         // Bob tries to sell immediately -> reverts
         vm.startPrank(bob);
@@ -43,25 +44,21 @@ contract PPPSecurityTest is PPPTestBase {
         );
         vm.stopPrank();
 
-        // Still locked at 24h and 47h (48h transfer-in lock)
+        // After 24h window resets, Bob can sell up to his inherited Pump Pace (no 48h lock!)
         vm.warp(block.timestamp + 24 hours);
-        assertEq(token.eligibleBalance(bob), 0, "still locked at 24h");
-        vm.warp(block.timestamp + 23 hours);
-        assertEq(token.eligibleBalance(bob), 0, "still locked at 47h");
-
-        // After 48h, Bob's tokens unlock and he can sell up to 200k
-        vm.warp(block.timestamp + 1 hours);
-        assertEq(token.eligibleBalance(bob), 10_000_000e18);
-        _sellExactIn(bob, token, key, 200_000e18);
+        uint256 bobPace = token.pumpPace(bob);
+        assertGt(bobPace, 0);
+        _sellExactIn(bob, token, key, bobPace);
     }
 
-    // Test #10: Zero dust-griefing surface (Attacker sends 1 or 500 tokens to Whale -> Whale's 200k cap unaffected)
+    // Test #10: Attacker sending small tokens to Whale cannot raise Whale's PACE_CAP (or block selling)
     function test_NoDustGriefingSurface() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactIn(bob, key, 0.25 ether); // Innocent whale Bob (> 50M)
+        _buyExactIn(bob, key, 0.25 ether); // Innocent whale Bob (> 50M, at PACE_CAP)
         _buyExactIn(alice, key, 0.01 ether); // Attacker Alice
 
-        uint256 bobEligBefore = token.eligibleBalance(bob);
+        uint256 bobPaceBefore = token.pumpPace(bob);
+        assertEq(bobPaceBefore, token.PACE_CAP());
 
         // Attacker sends 1 token and 500 tokens to Bob
         vm.startPrank(alice);
@@ -69,44 +66,44 @@ contract PPPSecurityTest is PPPTestBase {
         token.transfer(bob, 500e18);
         vm.stopPrank();
 
-        // Bob's eligible balance is completely untouched, and he sells full 200,000 tokens cleanly
-        assertEq(token.eligibleBalance(bob), bobEligBefore);
-        uint256 ethOut = _sellExactIn(bob, token, key, 200_000e18);
+        // Bob keeps PACE_CAP and sells full 333,333 tokens cleanly
+        assertEq(token.pumpPace(bob), bobPaceBefore);
+        uint256 ethOut = _sellExactIn(bob, token, key, 333_333e18);
         assertGt(ethOut, 0);
     }
 
-    // Test #11: Borrow-to-inflate blocked (Small Wallet C gets 4M via transfer -> cannot inflate cap to 200k for 48h)
+    // Test #11: Borrow-to-inflate blocked (Small Wallet C gets 4M from whale -> max(daysLeft) keeps whale pace, never boosts to PACE_CAP)
     function test_Bypass_BorrowToInflateBlocked() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactIn(alice, key, 0.25 ether); // Whale lender
+        _buyExactIn(alice, key, 0.25 ether); // Whale lender (> 50M, slow daysLeft)
         uint256 carolBuy = _buyExactIn(carol, key, 0.00015 ether); // ~50k tokens
-        uint256 carolTrueCap = (carolBuy * 1000) / 10_000;
-        assertLt(carolTrueCap, 10_000e18);
+        uint256 carolPaceBefore = token.pumpPace(carol);
+        assertLt(carolPaceBefore, 10_000e18);
 
         // Alice lends 4M tokens to Carol via wallet-to-wallet transfer
+        uint256 alicePaceBefore = token.pumpPace(alice);
         vm.prank(alice);
         token.transfer(carol, 4_000_000e18);
-        assertEq(token.eligibleBalance(carol), carolBuy);
 
-        // Carol tries to sell 200,000 tokens -> reverts
+        // Carol's merged pace stays strictly <= sum of Alice's moved pace + Carol's old pace (far below PACE_CAP)
+        uint256 carolPaceAfter = token.pumpPace(carol);
+        assertLe(token.pumpPace(alice) + carolPaceAfter, alicePaceBefore + carolPaceBefore);
+        assertLt(carolPaceAfter, token.PACE_CAP());
+
+        // Carol tries to sell 333,333 tokens -> reverts
         vm.startPrank(carol);
-        token.approve(address(directRouter), 200_000e18);
+        token.approve(address(directRouter), 333_333e18);
         vm.expectRevert();
         directRouter.swap(
             key,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(200_000e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            SwapParams({zeroForOne: false, amountSpecified: -int256(333_333e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
             carol,
             carol
         );
         vm.stopPrank();
 
-        // Still locked at 24h and 47h (48h transfer-in lock)
-        vm.warp(block.timestamp + 47 hours);
-        assertEq(token.eligibleBalance(carol), carolBuy, "borrowed tokens still locked at 47h");
-
-        // After 48h, tokens become eligible and Carol can sell 200,000
-        vm.warp(block.timestamp + 1 hours);
-        _sellExactIn(carol, token, key, 200_000e18);
+        // Carol can sell immediately at her merged Pump Pace (no 48h lock)
+        _sellExactIn(carol, token, key, carolPaceAfter);
     }
 
     // Test #13: Smart-contract wallet (Gnosis Safe / ERC-4337) holding across txs hits exact same min(10%, 200k) cap
@@ -125,8 +122,8 @@ contract PPPSecurityTest is PPPTestBase {
         vm.expectRevert();
         safe.sell(directRouter, key, 500_000e18);
 
-        // Selling 200,000 succeeds
-        safe.sell(directRouter, key, 200_000e18);
+        // Selling 333,333 succeeds
+        safe.sell(directRouter, key, 333_333e18);
     }
 
     // Test #14: Selling into an unauthorized shadow Uniswap v4 pool on PoolManager is STILL capped
@@ -310,7 +307,7 @@ contract PPPSecurityTest is PPPTestBase {
             // Dust-sized flash take+settle round-trip is a harmless no-op (0 net balance, 0 eligible gained)
             liqHelper.flashTakeAndSettle(Currency.wrap(address(token)), flashAmt);
             assertEq(token.balanceOf(address(liqHelper)), 0);
-            assertEq(token.eligibleBalance(address(liqHelper)), 0);
+            assertEq(token.pumpPace(address(liqHelper)), 0);
         } else {
             // Any flash take+settle > 100 tokens hits 10% cap on settle (100% > 10%) -> MUST REVERT!
             vm.expectRevert();
@@ -325,7 +322,7 @@ contract PPPSecurityTest is PPPTestBase {
     function test_IntermediateRouter_SellPassThrough_EnforcesOriginatorCap() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         uint256 bought = _buyExactIn(alice, key, 0.0003 ether); // ~100k tokens
-        uint256 cap = (bought * 1000) / 10_000;
+        uint256 cap = bought / token.PACE_DAYS();
 
         // Selling > cap via intermediate router (User -> Router -> PoolManager) reverts
         vm.startPrank(alice);
@@ -338,10 +335,10 @@ contract PPPSecurityTest is PPPTestBase {
         uint256 ethOut = interRouter.sellViaRouter(key, cap, alice, alice);
         assertGt(ethOut, 0);
         assertEq(token.balanceOf(address(interRouter)), 0);
-        assertEq(token.lockedTransferInBalance(address(interRouter)), 0);
+        assertEq(token.pumpPace(address(interRouter)), 0);
 
         // Alice now has 0 remaining today (cannot also sell directly)
-        (,,,, uint256 sold, uint256 rem,,) = token.getDailySellStatus(alice);
+        (,, uint256 sold, uint256 rem,,) = token.getDailySellStatus(alice);
         assertEq(sold, cap);
         assertEq(rem, 0);
     }
@@ -354,12 +351,13 @@ contract PPPSecurityTest is PPPTestBase {
         uint256 bought = interRouter.buyViaRouter{value: 0.0003 ether}(key, 0.0003 ether, alice);
         assertGt(bought, 0);
         assertEq(token.balanceOf(alice), bought);
-        assertEq(token.eligibleBalance(alice), bought, "aggregator buy must be immediately eligible");
-        assertEq(token.lockedTransferInBalance(alice), 0, "aggregator buy must NOT be 48h locked");
+        uint256 expectedPace = bought / token.PACE_DAYS();
+        assertEq(token.pumpPace(alice), expectedPace, "aggregator buy must credit Pump Pace to recipient");
+        assertEq(token.pumpPace(address(interRouter)), 0, "aggregator router must hold 0 Pump Pace");
 
-        // Alice can immediately sell 10% in the next block
+        // Alice can immediately sell her full 1/30 Pump Pace in the next block
         vm.roll(block.number + 1);
-        uint256 ethOut = _sellExactIn(alice, token, key, (bought * 1000) / 10_000);
+        uint256 ethOut = _sellExactIn(alice, token, key, expectedPace);
         assertGt(ethOut, 0);
     }
 
@@ -375,11 +373,11 @@ contract PPPSecurityTest is PPPTestBase {
 
         // Both Alice and Bob sell sequentially through the SAME router in ONE transaction!
         interRouter.sequentialMulticallSell(
-            key, alice, (aliceBought * 1000) / 10_000, bob, (bobBought * 1000) / 10_000
+            key, alice, aliceBought / token.PACE_DAYS(), bob, bobBought / token.PACE_DAYS()
         );
 
-        (,,,,, uint256 aliceRem,,) = token.getDailySellStatus(alice);
-        (,,,,, uint256 bobRem,,) = token.getDailySellStatus(bob);
+        (,,, uint256 aliceRem,,) = token.getDailySellStatus(alice);
+        (,,, uint256 bobRem,,) = token.getDailySellStatus(bob);
         assertEq(aliceRem, 0);
         assertEq(bobRem, 0);
     }
@@ -399,20 +397,22 @@ contract PPPSecurityTest is PPPTestBase {
         interRouter.mixedOriginatorSell(key, alice, 1_000e18, bob, 1_000e18);
     }
 
-    function test_IntermediateRouter_LockedTokensCannotBeWashedThroughRouter() public {
+    function test_IntermediateRouter_TransferredTokensEnforceInheritedPace() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactIn(alice, key, 0.1 ether);
 
-        // Alice transfers 1,000 tokens to fresh Bob (48h locked)
+        // Alice transfers 1,000 tokens to fresh Bob (inherits proportional Pump Pace, << 1,000)
         vm.prank(alice);
         token.transfer(bob, 1_000e18);
-        assertEq(token.eligibleBalance(bob), 0);
+        uint256 bobPace = token.pumpPace(bob);
+        assertLt(bobPace, 1_000e18);
 
-        // Bob tries to sell his locked tokens via intermediate router -> MUST REVERT!
+        // Bob tries to sell all 1,000 tokens via intermediate router -> MUST REVERT!
         vm.startPrank(bob);
         token.approve(address(interRouter), 1_000e18);
         vm.expectRevert();
         interRouter.sellViaRouter(key, 1_000e18, bob, bob);
         vm.stopPrank();
+        assertEq(token.pumpPace(address(interRouter)), 0);
     }
 }

@@ -59,12 +59,12 @@ contract PPPUnitTest is PPPTestBase {
     function test_NormalBuyAndPartialSellsWithin24h() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
-        // Buy a modest bag (~100k tokens so 10% < 200k hard cap)
+        // Buy a modest bag (~100k tokens so 1/30 < 333,333 PACE_CAP)
         uint256 bought = _buyExactIn(alice, key, 0.0003 ether);
         assertGt(bought, 10_000e18);
-        assertLt(bought, 4_000_000e18);
+        assertLt(bought, 10_000_000e18);
 
-        uint256 cap = (bought * 1000) / 10_000;
+        uint256 cap = bought / token.PACE_DAYS();
         uint256 part1 = cap / 3;
         uint256 part2 = cap / 3;
         uint256 part3 = cap - part1 - part2;
@@ -86,47 +86,52 @@ contract PPPUnitTest is PPPTestBase {
         vm.stopPrank();
     }
 
-    // Test #4: Hard cap 200,000 tokens/day enforcement for whale holding > 4M tokens
-    function test_HardCap200kEnforcement() public {
+    // Test #4: PACE_CAP 333,333 tokens/day enforcement for whale holding > 10M tokens
+    function test_PumpPaceCap333kEnforcement() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
         // Buy > 50M tokens
         uint256 bought = _buyExactIn(alice, key, 0.25 ether);
         assertGt(bought, 50_000_000e18, "whale should hold > 50M tokens");
+        assertEq(token.pumpPace(alice), token.PACE_CAP());
 
-        // Selling 200,001 tokens reverts
+        // Selling 333,334 tokens reverts
         vm.startPrank(alice);
-        token.approve(address(directRouter), 200_001e18);
+        token.approve(address(directRouter), 333_334e18);
         vm.expectRevert();
         directRouter.swap(
             key,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(200_001e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            SwapParams({zeroForOne: false, amountSpecified: -int256(333_334e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
             alice,
             alice
         );
         vm.stopPrank();
 
-        // Selling exactly 200,000 tokens succeeds
-        uint256 ethOut = _sellExactIn(alice, token, key, 200_000e18);
+        // Selling exactly 333,333 tokens succeeds
+        uint256 ethOut = _sellExactIn(alice, token, key, 333_333e18);
         assertGt(ethOut, 0);
     }
 
-    // Test #5: Mid-window buy does NOT inflate snapshotted windowCap
-    function test_MidWindowBuyDoesNotInflateWindowCap() public {
+    // Test #5: Mid-window buy adds X/30 pace (capped at PACE_CAP) while preserving soldInWindow
+    function test_MidWindowBuyMergesPaceRespectingSoldAndCap() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
         uint256 initialBuy = _buyExactIn(alice, key, 0.0003 ether); // ~100k tokens
-        uint256 expectedCap = (initialBuy * 1000) / 10_000;
+        uint256 initialPace = initialBuy / token.PACE_DAYS();
 
-        // First partial sell snapshots windowCap
+        // First partial sell consumes 1 token of the active window
         _sellExactIn(alice, token, key, 1e18);
+        assertEq(token.pumpPaceRemaining(alice), initialPace - 1e18);
 
-        // Buy 10M more tokens mid-window
+        // Buy > 10M more tokens mid-window -> pace caps at PACE_CAP (333,333), soldInWindow stays 1e18
         _buyExactIn(alice, key, 0.05 ether);
         assertGt(token.balanceOf(alice), 10_000_000e18);
+        assertEq(token.pumpPace(alice), token.PACE_CAP());
 
-        // Trying to sell more than original snapshotted cap reverts
-        uint256 rem = expectedCap - 1e18;
+        uint256 rem = token.PACE_CAP() - 1e18;
+        assertEq(token.pumpPaceRemaining(alice), rem);
+
+        // Trying to sell rem + 1 reverts (cannot bypass PACE_CAP by buying more mid-window)
         vm.startPrank(alice);
         token.approve(address(directRouter), rem + 1);
         vm.expectRevert();
@@ -138,8 +143,9 @@ contract PPPUnitTest is PPPTestBase {
         );
         vm.stopPrank();
 
-        // Selling exact remaining cap succeeds
+        // Selling exact remaining pace succeeds
         _sellExactIn(alice, token, key, rem);
+        assertEq(token.pumpPaceRemaining(alice), 0);
     }
 
     // Test #6: Window reset after 24h + 1s and ZERO rollover / stacking after 10 days
@@ -147,7 +153,7 @@ contract PPPUnitTest is PPPTestBase {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactIn(alice, key, 0.25 ether); // > 50M tokens
 
-        _sellExactIn(alice, token, key, 200_000e18);
+        _sellExactIn(alice, token, key, 333_333e18);
 
         // Still blocked at 24h - 1s
         vm.warp(block.timestamp + 86_399);
@@ -162,20 +168,20 @@ contract PPPUnitTest is PPPTestBase {
         );
         vm.stopPrank();
 
-        // Skip 10 days -> cap is still 200,000, NOT 2,000,000
+        // Skip 10 days -> cap is still 333,333, NOT 3,333,330
         vm.warp(block.timestamp + 10 days);
         vm.startPrank(alice);
-        token.approve(address(directRouter), 200_001e18);
+        token.approve(address(directRouter), 333_334e18);
         vm.expectRevert();
         directRouter.swap(
             key,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(200_001e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            SwapParams({zeroForOne: false, amountSpecified: -int256(333_334e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
             alice,
             alice
         );
         vm.stopPrank();
 
-        _sellExactIn(alice, token, key, 200_000e18);
+        _sellExactIn(alice, token, key, 333_333e18);
     }
 
     // Test #7: Dust exit (<= 100 tokens total balance sells 100%; > 100 capped at 10%; transferred-in 100 blocked for 48h)
@@ -205,31 +211,13 @@ contract PPPUnitTest is PPPTestBase {
         );
         vm.stopPrank();
 
-        // Bob transfers 100 tokens to fresh Carol -> Carol CANNOT instant-sell via dust exit (48h lock!)
+        // Bob transfers 100 tokens to fresh Carol -> no 48h lock; dust exit allows immediate full sell
         vm.prank(bob);
         token.transfer(carol, 100e18);
-        assertEq(token.eligibleBalance(carol), 0);
-
-        vm.startPrank(carol);
-        token.approve(address(directRouter), 100e18);
-        vm.expectRevert();
-        directRouter.swap(
-            key,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(100e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
-            carol,
-            carol
-        );
-        vm.stopPrank();
-
-        // Still locked at 24h and 47h
-        vm.warp(block.timestamp + 47 hours);
-        assertEq(token.eligibleBalance(carol), 0, "transferred-in dust still locked at 47h");
-
-        // After 48h, Carol's 100 tokens unlock and she can dust-exit 100%
-        vm.warp(block.timestamp + 1 hours);
-        assertEq(token.eligibleBalance(carol), 100e18);
+        assertEq(token.pumpPaceRemaining(carol), 100e18);
         _sellExactIn(carol, token, key, 100e18);
         assertEq(token.balanceOf(carol), 0);
+        assertEq(token.pumpPace(carol), 0);
     }
 
     // Test #8: Wallet-to-wallet transfers are ALWAYS open (before and after hitting daily sell cap)
@@ -241,8 +229,8 @@ contract PPPUnitTest is PPPTestBase {
         token.transfer(bob, 1_000_000e18);
         assertEq(token.balanceOf(bob), 1_000_000e18);
 
-        // Alice hits her full 200k daily sell cap
-        _sellExactIn(alice, token, key, 200_000e18);
+        // Alice hits her full remaining daily Pump Pace cap (reduced proportionally by her 1M transfer to Bob)
+        _sellExactIn(alice, token, key, token.pumpPaceRemaining(alice));
 
         // Transfers still succeed immediately after hitting cap
         vm.prank(alice);
@@ -254,12 +242,12 @@ contract PPPUnitTest is PPPTestBase {
     function test_DirectPoolBuyImmediatelyEligible() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         uint256 bought = _buyExactIn(alice, key, 0.0003 ether); // ~100k tokens
-        assertEq(token.eligibleBalance(alice), bought);
-        assertEq(token.lockedTransferInBalance(alice), 0);
+        uint256 expectedPace = bought / token.PACE_DAYS();
+        assertEq(token.pumpPace(alice), expectedPace);
+        assertEq(token.pumpPaceRemaining(alice), expectedPace);
 
         vm.roll(block.number + 1);
-        uint256 tenPct = (bought * 1000) / 10_000;
-        uint256 ethOut = _sellExactIn(alice, token, key, tenPct);
+        uint256 ethOut = _sellExactIn(alice, token, key, expectedPace);
         assertGt(ethOut, 0);
     }
 
@@ -309,34 +297,28 @@ contract PPPUnitTest is PPPTestBase {
     function test_GetDailySellStatusGauge() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         uint256 bought = _buyExactIn(alice, key, 0.0003 ether); // ~100k tokens
-        uint256 cap = (bought * 1000) / 10_000;
+        uint256 pace = bought / token.PACE_DAYS();
 
-        (
-            uint256 tot,
-            uint256 elig,
-            uint256 locked,
-            uint256 wCap,
-            uint256 sold,
-            uint256 rem,
-            uint256 resetAt,
-            bool dust
-        ) = token.getDailySellStatus(alice);
+        (uint256 tot, uint256 userPace, uint256 sold, uint256 rem, uint256 resetAt, bool dust) =
+            token.getDailySellStatus(alice);
 
         assertEq(tot, bought);
-        assertEq(elig, bought);
-        assertEq(locked, 0);
-        assertEq(wCap, cap);
+        assertEq(userPace, pace);
         assertEq(sold, 0);
-        assertEq(rem, cap);
+        assertEq(rem, pace);
         assertEq(resetAt, 0);
         assertFalse(dust);
+        assertEq(token.pumpPace(alice), pace);
+        assertEq(token.pumpPaceRemaining(alice), pace);
+        assertEq(token.windowResetAt(alice), 0);
 
-        _sellExactIn(alice, token, key, cap / 2);
-        (,,, wCap, sold, rem, resetAt,) = token.getDailySellStatus(alice);
-        assertEq(wCap, cap);
-        assertEq(sold, cap / 2);
-        assertEq(rem, cap - cap / 2);
+        _sellExactIn(alice, token, key, pace / 2);
+        (, userPace, sold, rem, resetAt,) = token.getDailySellStatus(alice);
+        assertEq(userPace, pace);
+        assertEq(sold, pace / 2);
+        assertEq(rem, pace - pace / 2);
         assertEq(resetAt, block.timestamp + 86_400);
+        assertEq(token.windowResetAt(alice), block.timestamp + 86_400);
     }
 
     // Bonus Unit Test: Launch fee refund & excess ETH handling

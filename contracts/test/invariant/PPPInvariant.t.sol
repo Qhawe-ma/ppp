@@ -19,10 +19,9 @@ contract PPPHandler is Test {
     PoolKey public key;
 
     address[4] public actors;
-    mapping(address => uint256) public ghostWindowStart;
-    mapping(address => uint256) public ghostWindowSold;
-    mapping(address => uint256) public ghostWindowCap;
-    bool public violatedCap;
+    bool public violatedTransferPaceSum;
+    bool public violatedSellCap;
+    bool public violatedRouterPace;
 
     constructor(PPPToken token_, DirectV4Router dr_, IntermediateV4Router ir_, PoolKey memory key_) {
         token = token_;
@@ -43,6 +42,12 @@ contract PPPHandler is Test {
         }
     }
 
+    function _totalActorPace() internal view returns (uint256 sum) {
+        for (uint256 i = 0; i < 4; i++) {
+            sum += token.pumpPace(actors[i]);
+        }
+    }
+
     function buy(uint256 actorSeed, uint96 rawEth) external {
         address u = actors[actorSeed % 4];
         uint256 ethIn = bound(uint256(rawEth), 0.0001 ether, 0.2 ether);
@@ -54,6 +59,7 @@ contract PPPHandler is Test {
             u,
             u
         );
+        if (token.pumpPace(address(directRouter)) != 0) violatedRouterPace = true;
     }
 
     function sell(uint256 actorSeed, uint256 rawAmt, bool viaInterRouter) external {
@@ -62,8 +68,7 @@ contract PPPHandler is Test {
         if (bal == 0) return;
 
         uint256 amt = bound(rawAmt, 1, bal);
-        uint256 preBal = bal;
-        uint256 preElig = token.eligibleBalance(u);
+        uint256 allowedBefore = token.pumpPaceRemaining(u);
 
         bool succeeded;
         if (viaInterRouter) {
@@ -83,21 +88,8 @@ contract PPPHandler is Test {
         }
 
         if (succeeded) {
-            // Dust exit: preBal <= 100 tokens and amt <= preElig is explicitly allowed
-            if (preBal <= token.DUST_THRESHOLD()) {
-                if (amt > preElig) violatedCap = true;
-                return;
-            }
-            if (ghostWindowStart[u] == 0 || block.timestamp >= ghostWindowStart[u] + 86_400) {
-                ghostWindowStart[u] = block.timestamp;
-                uint256 tenPct = (preElig * 1000) / 10_000;
-                ghostWindowCap[u] = tenPct < 200_000e18 ? tenPct : 200_000e18;
-                ghostWindowSold[u] = 0;
-            }
-            ghostWindowSold[u] += amt;
-            if (ghostWindowSold[u] > ghostWindowCap[u] || ghostWindowSold[u] > 200_000e18) {
-                violatedCap = true;
-            }
+            if (amt > allowedBefore) violatedSellCap = true;
+            if (token.pumpPace(address(interRouter)) != 0) violatedRouterPace = true;
         }
     }
 
@@ -107,8 +99,13 @@ contract PPPHandler is Test {
         uint256 bal = token.balanceOf(f);
         if (bal == 0 || f == t) return;
         uint256 amt = bound(rawAmt, 1, bal);
+
+        uint256 sumBefore = _totalActorPace();
         vm.prank(f);
         token.transfer(t, amt);
+        uint256 sumAfter = _totalActorPace();
+
+        if (sumAfter > sumBefore) violatedTransferPaceSum = true;
     }
 
     function warpTime(uint32 delta) external {
@@ -129,33 +126,41 @@ contract PPPInvariantTest is PPPTestBase {
         targetSender(address(this));
     }
 
-    // Test #19a: Stateful invariant — no single wallet ever exceeds min(10% eligible, 200k) per 24h
-    function invariant_SingleWalletNeverExceedsDailyCap() public view {
-        assertFalse(handler.violatedCap(), "single wallet exceeded daily sell cap");
+    function invariant_PumpPaceCoreSafety() public view {
+        assertFalse(handler.violatedSellCap(), "wallet exceeded pumpPaceRemaining");
+        assertFalse(handler.violatedTransferPaceSum(), "sum of pumpPace increased via transfer");
+        assertFalse(handler.violatedRouterPace(), "router held nonzero pumpPace");
+
+        assertEq(invToken.pumpPace(address(POOL_MANAGER)), 0, "PoolManager must hold 0 pace");
+        assertEq(invToken.pumpPace(invToken.DEAD()), 0, "DEAD must hold 0 pace");
+        assertEq(invToken.pumpPace(address(factory)), 0, "factory must hold 0 pace");
+        assertEq(invToken.pumpPace(address(hook)), 0, "hook must hold 0 pace");
+
         for (uint256 i = 0; i < 4; i++) {
             address a = handler.actors(i);
-            assertLe(invToken.lockedTransferInBalance(a), invToken.balanceOf(a), "locked > balance");
+            assertLe(invToken.pumpPace(a), invToken.PACE_CAP(), "pace > PACE_CAP");
+            if (invToken.balanceOf(a) == 0) {
+                assertEq(invToken.pumpPace(a), 0, "zero balance must have zero pace");
+            }
         }
         assertEq(invToken.balanceOf(address(factory)), 0, "factory must hold 0 tokens");
         assertEq(invToken.balanceOf(address(hook)), 0, "hook must hold 0 tokens");
     }
 
-    // Test #19b: Empirical documentation of the block-0 multi-wallet Sybil launch-buy bound (Section 6.1)
     function test_SybilSplitEmpiricalBound() public {
         (PPPToken tok, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
-        // 10 distinct Sybil wallets each buy directly from the pool at block 0 -> each gets immediate eligibility
+        // 10 distinct Sybil wallets buying directly from the pool at block 0 each hit PACE_CAP (333,333/day)
         uint256 numWallets = 10;
         uint256 totalSoldDay0;
         for (uint256 i = 0; i < numWallets; i++) {
             address sybil = makeAddr(string.concat("sybil_", vm.toString(i)));
             vm.deal(sybil, 1 ether);
-            uint256 bought = _buyExactIn(sybil, key, 0.05 ether);
-            assertGt(bought, 4_000_000e18); // each hits 200k hard cap
-            _sellExactIn(sybil, tok, key, 200_000e18);
-            totalSoldDay0 += 200_000e18;
+            uint256 bought = _buyExactIn(sybil, key, 0.08 ether);
+            assertGt(bought, 10_000_000e18);
+            _sellExactIn(sybil, tok, key, 333_333e18);
+            totalSoldDay0 += 333_333e18;
         }
-        // Documented theoretical bound: N wallets buying directly at launch can sell N * 200,000 tokens on Day 0
-        assertEq(totalSoldDay0, numWallets * 200_000e18);
+        assertEq(totalSoldDay0, numWallets * 333_333e18);
     }
 }
