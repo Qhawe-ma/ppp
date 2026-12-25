@@ -357,12 +357,20 @@ contract PPPToken is ERC20, IPPPToken {
     {
         if (recvBal == 0) return inPace;
         if (inBal == 0) return recvPace;
+        // Zero-pace lock-up fix: a balance above the dust threshold that carries 0 pace used to poison
+        // every later merge (result 0), so the holder could never sell again. Such a balance now starts a
+        // fresh 30-day exit (balance / 30), the slowest normal pace, and merges normally.
+        // Balances <= DUST_THRESHOLD with 0 pace are ignored as before (dust remainders never brick a buyer).
+        if (recvPace == 0 && recvBal > DUST_THRESHOLD) recvPace = recvBal / PACE_DAYS;
+        if (inPace == 0 && inBal > DUST_THRESHOLD) inPace = inBal / PACE_DAYS;
+
         if (recvPace == 0) {
-            // Avoid 1-wei rounding-dust bricking a buyer; only keep 0 pace if balance exceeds dust threshold.
-            return recvBal <= DUST_THRESHOLD ? inPace : 0;
+            // Receiver holds only dust (<= 100 tokens) with 0 pace: adopt the incoming pace.
+            return inPace;
         }
         if (inPace == 0) {
-            return inBal <= DUST_THRESHOLD ? recvPace : 0;
+            // Incoming slice is dust with 0 pace: keep the receiver's pace.
+            return recvPace;
         }
 
         // Exact integer ceiling of recvBal^2 / recvPace and inBal^2 / inPace (both >= 1).

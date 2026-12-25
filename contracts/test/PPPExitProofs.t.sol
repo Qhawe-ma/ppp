@@ -153,12 +153,15 @@ contract PPPExitProofsTest is PPPTestBase {
         _sellExactIn(carol, token, key, 50e18);
         assertEq(token.balanceOf(carol), 0, "carol exited 50 dust tokens immediately");
 
-        // Also check what happens if Bob (10,000 zero-pace tokens) buys 10,000 fresh tokens from pool.
-        // Because recvPace == 0 and recvBal > DUST_THRESHOLD, _mergeWeightedDaysLeft returns 0.
+        // Bob (10,000 zero-pace tokens) buys 10,000 fresh tokens from pool.
+        // Zero-pace lock-up fix: his 10,000 zero-pace tokens count as a fresh 30-day bag (10,000 / 30),
+        // merged with the buy's 10,000 / 30, so he is no longer stuck at 0.
         _buyExactOut(bob, key, 10_000e18, 1 ether);
         console2.log("bobBalanceAfterFreshBuy:", token.balanceOf(bob));
         console2.log("bobPaceAfterFreshBuy:", token.pumpPace(bob));
-        assertEq(token.pumpPace(bob), 0, "zero-pace holder > dust keeps 0 pace even after buying");
+        assertEq(token.balanceOf(bob), 20_000e18);
+        assertApproxEqAbs(token.pumpPace(bob), uint256(20_000e18) / 30, 1e6 wei, "zero-pace holder gets ~1/30 of merged balance after buying");
+        assertGt(token.pumpPaceRemaining(bob), 0, "zero-pace holder can sell again after buying");
     }
 
     // =========================================================================
@@ -536,5 +539,112 @@ contract PPPExitProofsTest is PPPTestBase {
         console2.log("soldDay1:", soldDay1);
         console2.log("aliceRemaining:", token.balanceOf(alice));
         assertEq(soldDay1, tinyBag, "all 50 dust wallets exited 100% on day 1");
+    }
+
+    // =========================================================================
+    // Regression: zero-pace lock-up. A holder with pace 0 and balance > 100 who buys or
+    // receives more used to stay at pace 0 forever. Now they start a fresh 30-day exit.
+    // =========================================================================
+
+    function _makeZeroPaceHolder(PPPToken token, string memory name, uint256 amt) internal returns (address h) {
+        h = makeAddr(name);
+        deal(address(token), h, amt);
+        assertEq(token.pumpPace(h), 0, "starts with 0 pace");
+        assertGt(amt, token.DUST_THRESHOLD());
+    }
+
+    function _sellOutDaily(address user, PPPToken token, PoolKey memory key) internal returns (uint256 exitDay) {
+        for (uint256 day = 1; day <= 40; day++) {
+            uint256 rem = token.pumpPaceRemaining(user);
+            if (rem > 0) _sellExactIn(user, token, key, rem);
+            if (token.balanceOf(user) == 0) return day;
+            skip(24 hours);
+        }
+        revert("not exited within 40 days");
+    }
+
+    function test_Regression_ZeroPaceHolder_BuysAndExitsIn30Days() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether); // seed ETH so sells work
+
+        address stuck = _makeZeroPaceHolder(token, "stuckBuyer", 10_000e18);
+        assertEq(token.pumpPaceRemaining(stuck), 0, "stuck before buying");
+
+        _buyExactOut(stuck, key, 10_000e18, 1 ether);
+        uint256 bal = token.balanceOf(stuck);
+        uint256 pace = token.pumpPace(stuck);
+        console2.log("=== Regression: zero-pace holder buys ===");
+        console2.log("balance:", bal);
+        console2.log("pace:", pace);
+        assertEq(bal, 20_000e18);
+        assertGt(pace, 0, "no longer stuck at pace 0");
+        assertApproxEqAbs(pace, bal / 30, 1e6 wei, "pace is ~1/30 of merged balance");
+
+        // Cannot dump more than the daily pace.
+        _expectSellRevert(stuck, token, key, pace + 1);
+        uint256 day1 = token.pumpPaceRemaining(stuck);
+        _sellExactIn(stuck, token, key, day1);
+
+        // Day 1 was already sold above; the helper's first pass is still day 1 (nothing left today), so its
+        // returned day number is the calendar exit day.
+        uint256 exitDay = _sellOutDaily(stuck, token, key);
+        console2.log("day1Sold:", day1);
+        console2.log("exitDay:", exitDay);
+        assertEq(token.balanceOf(stuck), 0, "fully exited");
+        assertGe(exitDay, 30, "exit takes >= 30 days");
+        assertLe(exitDay, 31, "exit takes ~30 days");
+    }
+
+    function test_Regression_ZeroPaceHolder_ReceivesTransferAndExitsIn30Days() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether);
+
+        address stuck = _makeZeroPaceHolder(token, "stuckReceiver", 10_000e18);
+        vm.prank(alice);
+        token.transfer(stuck, 20_000e18);
+
+        uint256 bal = token.balanceOf(stuck);
+        uint256 pace = token.pumpPace(stuck);
+        console2.log("=== Regression: zero-pace holder receives transfer ===");
+        console2.log("balance:", bal);
+        console2.log("pace:", pace);
+        assertEq(bal, 30_000e18);
+        assertGt(pace, 0, "no longer stuck at pace 0");
+        assertLe(pace, bal / 30 + 1e6, "pace does not exceed 1/30 of merged balance");
+        assertGe(pace, bal / 31, "pace is about 1/30 of merged balance");
+
+        // Wallet-to-wallet transfer out is still never blocked.
+        vm.prank(stuck);
+        token.transfer(carol, 3_000e18);
+        assertEq(token.balanceOf(carol), 3_000e18);
+        vm.prank(carol);
+        token.transfer(stuck, 3_000e18);
+
+        uint256 exitDay = _sellOutDaily(stuck, token, key);
+        console2.log("exitDay:", exitDay);
+        assertEq(token.balanceOf(stuck), 0, "fully exited");
+        assertGe(exitDay, 29, "exit takes ~30 days, not faster");
+        assertLe(exitDay, 31, "exit takes ~30 days");
+    }
+
+    function test_Regression_ZeroPaceHolder_ReceivesZeroPaceTokensAndUnsticks() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether);
+
+        address stuck = _makeZeroPaceHolder(token, "stuckZero", 10_000e18);
+        address other = _makeZeroPaceHolder(token, "otherZero", 5_000e18);
+        vm.prank(other);
+        token.transfer(stuck, 5_000e18);
+
+        uint256 pace = token.pumpPace(stuck);
+        console2.log("=== Regression: zero-pace holder receives zero-pace tokens ===");
+        console2.log("pace:", pace);
+        assertEq(token.balanceOf(stuck), 15_000e18);
+        assertApproxEqAbs(pace, uint256(15_000e18) / 30, 1e6 wei, "both zero-pace bags start a fresh 30-day exit");
+
+        uint256 exitDay = _sellOutDaily(stuck, token, key);
+        console2.log("exitDay:", exitDay);
+        assertGe(exitDay, 30, "exit takes >= 30 days");
+        assertLe(exitDay, 31, "exit takes ~30 days");
     }
 }
