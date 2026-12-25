@@ -30,6 +30,7 @@ import { previewCoin } from "./lib/previewCoins";
 import { PumpPaceExplainer } from "./PumpPaceExplainer";
 import { useCoins, useLaunchFee, useSellStatus, useVault } from "./lib/data";
 import { useWalletAuth } from "./lib/walletContext";
+import Admin from "./Admin";
 import {
   FACTORY_ADDRESS,
   FEE_VAULT_ADDRESS,
@@ -1298,7 +1299,7 @@ export default function App() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-  const [page = "explore", key] = hash.slice(1).split("/");
+  const [page = "explore", key] = hash.slice(1).split("?")[0].split("/");
   const active =
     !page || page === "token" || page === "coin" ? "explore" : page === "how-it-works" ? "how" : page;
   function notice(message: string) {
@@ -1353,6 +1354,10 @@ export default function App() {
     } catch (e) {
       setWalletErr(errMsg(e));
     }
+  }
+
+  if (page === "admin") {
+    return <Admin />;
   }
 
   return (
