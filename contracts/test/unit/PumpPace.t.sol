@@ -44,7 +44,6 @@ contract MockSweepableRouter is IUnlockCallback {
         );
         if (delta.amount0() < 0) manager.settle{value: uint256(uint128(-delta.amount0()))}();
         uint256 tokOut = uint256(uint128(delta.amount1()));
-        // Pull into router first, then forward to user in same tx (matches UniversalRouter/aggregator buy path).
         manager.take(key.currency1, address(this), tokOut);
         IERC20Minimal(Currency.unwrap(key.currency1)).transfer(recipient, tokOut);
         return abi.encode(tokOut);
@@ -85,7 +84,7 @@ contract PartialSellRouter is IUnlockCallback {
 }
 
 /// @title PumpPaceTest
-/// @notice Comprehensive local test suite for the "Pump Pace" traveling sell-speed design.
+/// @notice Comprehensive local test suite for "Pump Pace: everyone DCAs out over 30 days" (no per-wallet hard cap).
 contract PumpPaceTest is PPPTestBase {
     function setUp() public {
         _setUpForkAndProtocol();
@@ -115,125 +114,119 @@ contract PumpPaceTest is PPPTestBase {
         vm.stopPrank();
     }
 
-    // 1. Single wallet 10M buy exits fully in 30 days (linear 333,333/day + 10-token dust exit on Day 30).
-    function test_PumpPace_SingleWallet10M_ExitsIn30Days() public {
+    function _run30DaySingleWalletExit(uint256 bagSize, uint256 maxEthIn) internal {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactOut(alice, key, 10_000_000e18, 2 ether);
+        _buyExactOut(alice, key, bagSize, maxEthIn);
 
-        assertEq(token.pumpPace(alice), 333_333e18);
+        uint256 pace = bagSize / 30;
+        assertEq(token.pumpPace(alice), pace);
         assertEq(token.pumpPace(address(POOL_MANAGER)), 0);
 
         for (uint256 day = 1; day <= 30; day++) {
-            uint256 balBefore = token.balanceOf(alice);
-            assertGt(balBefore, 0);
-            _sellExactIn(alice, token, key, 333_333e18);
-            // Pace stays linear until balance hits 0.
-            assertEq(token.pumpPace(alice), 333_333e18);
-
+            _sellExactIn(alice, token, key, pace);
+            assertEq(token.pumpPace(alice), pace, "linear pace stays constant");
             if (day < 30) {
-                // +1 wei in same 24h window reverts
                 _expectSellRevert(alice, token, key, 1);
                 skip(24 hours);
             }
         }
 
-        // After Day 30 sell, 10 tokens remain (<= 100 dust threshold) -> dust exit clears immediately on Day 30!
-        assertEq(token.balanceOf(alice), 10e18);
-        assertEq(token.pumpPaceRemaining(alice), 10e18);
-        _sellExactIn(alice, token, key, 10e18);
+        // Remainder (< 30 wei) clears immediately on Day 30 via dust exit.
+        uint256 rem = token.balanceOf(alice);
+        assertLt(rem, 30);
+        if (rem > 0) {
+            _sellExactIn(alice, token, key, rem);
+        }
         assertEq(token.balanceOf(alice), 0);
         assertEq(token.pumpPace(alice), 0);
     }
 
-    // 2. 10M split into 20 wallets of 500K each still totals 333,333/day combined and takes 30 days.
-    function test_PumpPace_10MSplitInto20Wallets_Totals333kPerDay() public {
+    // 1a. 10M single wallet exits in 30 days.
+    function test_PumpPace_SingleWallet10M_ExitsIn30Days() public {
+        _run30DaySingleWalletExit(10_000_000e18, 2 ether);
+    }
+
+    // 1b. 20M single wallet exits in 30 days.
+    function test_PumpPace_SingleWallet20M_ExitsIn30Days() public {
+        _run30DaySingleWalletExit(20_000_000e18, 4 ether);
+    }
+
+    // 1c. 40M single wallet exits in 30 days (no cap: 40M/30 = 1,333,333.33/day).
+    function test_PumpPace_SingleWallet40M_ExitsIn30Days() public {
+        _run30DaySingleWalletExit(40_000_000e18, 10 ether);
+    }
+
+    // 2. 40M split into 20 wallets of 2M each still totals 40M/30 per day combined and exits in 30 days, never faster.
+    function test_PumpPace_40MSplitInto20x2M_Totals40MOver30PerDay() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactOut(alice, key, 10_000_000e18, 2 ether);
+        uint256 totalBag = 40_000_000e18;
+        uint256 expectedDaily = totalBag / 30;
+        _buyExactOut(alice, key, totalBag, 10 ether);
 
         address[20] memory wallets;
         uint256 sumPace;
         for (uint256 i = 0; i < 20; i++) {
-            wallets[i] = makeAddr(string.concat("split_", vm.toString(i)));
+            wallets[i] = makeAddr(string.concat("split40_", vm.toString(i)));
             vm.prank(alice);
-            token.transfer(wallets[i], 500_000e18);
+            token.transfer(wallets[i], 2_000_000e18);
             sumPace += token.pumpPace(wallets[i]);
         }
 
         assertEq(token.balanceOf(alice), 0);
         assertEq(token.pumpPace(alice), 0);
-        // Combined pace across all 20 wallets equals 333,333e18 (within rounding wei).
-        assertLe(sumPace, 333_333e18);
-        assertApproxEqAbs(sumPace, 333_333e18, 20);
+        assertLe(sumPace, expectedDaily);
+        assertApproxEqAbs(sumPace, expectedDaily, 20);
 
-        // Day 1..30: combined daily sells across all 20 == 333,333e18 (within rounding wei).
         for (uint256 day = 1; day <= 30; day++) {
             uint256 dayTotal;
             for (uint256 i = 0; i < 20; i++) {
                 uint256 p = token.pumpPace(wallets[i]);
-                _sellExactIn(wallets[i], token, key, p);
-                dayTotal += p;
+                uint256 bal = token.balanceOf(wallets[i]);
+                uint256 sellAmt = p < bal ? p : bal;
+                _sellExactIn(wallets[i], token, key, sellAmt);
+                dayTotal += sellAmt;
             }
-            assertEq(dayTotal, sumPace);
+            assertLe(dayTotal, expectedDaily);
+            if (day < 30) assertEq(dayTotal, sumPace);
             if (day < 30) {
-                // None of the 20 wallets can sell even 1 extra wei on the same day.
                 _expectSellRevert(wallets[0], token, key, 1);
                 skip(24 hours);
             }
         }
 
-        // Day 30 dust exit clears each wallet's 0.5-token rounding remainder.
+        // Day 30 dust exit clears each wallet's rounding remainder (< 100 tokens).
         for (uint256 i = 0; i < 20; i++) {
             uint256 remBal = token.balanceOf(wallets[i]);
             assertLe(remBal, token.DUST_THRESHOLD());
-            _sellExactIn(wallets[i], token, key, remBal);
+            if (remBal > 0) {
+                _sellExactIn(wallets[i], token, key, remBal);
+            }
             assertEq(token.balanceOf(wallets[i]), 0);
             assertEq(token.pumpPace(wallets[i]), 0);
         }
     }
 
-    // 3. Transferring 1M from a 10M bag moves exactly 10% of the pace (33,333.3/day); sender keeps 90%.
+    // 3. Transferring 1M from a 10M bag moves exactly 10% of the pace (1M/30); sender keeps 90% (9M/30).
     function test_PumpPace_Transfer1MFrom10M_MovesExact10Percent() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, 10_000_000e18, 2 ether);
 
+        uint256 totalPace = token.pumpPace(alice); // floor(10M / 30)
         vm.prank(alice);
         token.transfer(bob, 1_000_000e18);
 
-        assertEq(token.pumpPace(bob), 33_333_3e17); // 33,333.3e18
-        assertEq(token.pumpPace(alice), 299_999_7e17); // 299,999.7e18
-        assertEq(token.pumpPace(alice) + token.pumpPace(bob), 333_333e18);
+        assertEq(token.pumpPace(bob), totalPace / 10);
+        assertEq(token.pumpPace(alice), totalPace - totalPace / 10);
+        assertEq(token.pumpPace(alice) + token.pumpPace(bob), totalPace);
     }
 
-    // 4. Whale 20M single wallet (rate capped at 333,333/day) takes 60 days.
-    function test_PumpPace_Whale20M_Takes60Days() public {
-        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactOut(alice, key, 20_000_000e18, 4 ether);
-
-        assertEq(token.pumpPace(alice), 333_333e18);
-        assertEq(token.pumpPaceDaysLeft(alice), 61); // ceil(20M / 333,333)
-
-        for (uint256 day = 1; day <= 60; day++) {
-            _sellExactIn(alice, token, key, 333_333e18);
-            if (day < 60) {
-                _expectSellRevert(alice, token, key, 1);
-                skip(24 hours);
-            }
-        }
-
-        // Day 60 dust exit clears the remaining 20 tokens (<= 100 dust threshold).
-        assertEq(token.balanceOf(alice), 20e18);
-        _sellExactIn(alice, token, key, 20e18);
-        assertEq(token.balanceOf(alice), 0);
-        assertEq(token.pumpPace(alice), 0);
-    }
-
-    // 5. Round-trip A -> B -> A and mid-window transfer cannot bypass Pump Pace allowance.
+    // 4. Round-trip A -> B -> A and mid-window transfer cannot bypass Pump Pace allowance.
     function test_PumpPace_NoBypass_RoundTripAndMidWindowTransfers() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, 10_000_000e18, 2 ether);
 
-        // Alice sells full 333,333 on Day 1
-        _sellExactIn(alice, token, key, 333_333e18);
+        uint256 pace = token.pumpPace(alice);
+        _sellExactIn(alice, token, key, pace);
         assertEq(token.pumpPaceRemaining(alice), 0);
 
         // Partial transfer to fresh Bob mid-window: Bob inherits exhausted window
@@ -249,7 +242,7 @@ contract PumpPaceTest is PPPTestBase {
         assertEq(token.pumpPace(bob), 0);
         _expectSellRevert(alice, token, key, 1e18);
 
-        // Partial sell then split: sum of remaining allowances across A + B == A's remaining before transfer
+        // Partial sell then split: sum of remaining allowances <= A's remaining before transfer
         skip(24 hours);
         _sellExactIn(alice, token, key, 100_000e18);
         uint256 remBefore = token.pumpPaceRemaining(alice);
@@ -261,7 +254,7 @@ contract PumpPaceTest is PPPTestBase {
         assertApproxEqAbs(remSumAfter, remBefore, 2);
     }
 
-    // 6. Router buy path leaves 0 Pump Pace on mock sweepable router even after sweep().
+    // 5. Router buy path leaves 0 Pump Pace on mock sweepable router even after sweep().
     function test_PumpPace_MockRouterBuyAndSweep_LeavesZeroPaceOnRouter() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         MockSweepableRouter mockRouter = new MockSweepableRouter(POOL_MANAGER);
@@ -273,15 +266,13 @@ contract PumpPaceTest is PPPTestBase {
         assertEq(token.balanceOf(address(mockRouter)), 0);
         assertEq(token.pumpPace(address(mockRouter)), 0, "router must hold 0 Pump Pace");
         assertEq(token.pumpPace(address(POOL_MANAGER)), 0, "PoolManager must hold 0 Pump Pace");
-        assertEq(token.pumpPace(alice), token.PACE_CAP(), "final recipient must receive Pump Pace");
+        assertEq(token.pumpPace(alice), bought / token.PACE_DAYS(), "final recipient must receive bag/30 Pump Pace");
 
-        // Sweeping router yields nothing and leaves 0 pace.
         mockRouter.sweep(address(token), bob);
         assertEq(token.balanceOf(bob), 0);
         assertEq(token.pumpPace(bob), 0);
         assertEq(token.pumpPace(address(mockRouter)), 0);
 
-        // Also verify smaller buy (under 10M) credits exact X/30 to recipient and 0 to router.
         vm.prank(carol);
         uint256 smallBuy = mockRouter.buyAndForward{value: 0.0003 ether}(key, 0.0003 ether, carol);
         assertEq(token.pumpPace(carol), smallBuy / token.PACE_DAYS());
@@ -301,7 +292,7 @@ contract PumpPaceTest is PPPTestBase {
         assertEq(token.pumpPaceDaysLeft(shell), 1);
     }
 
-    // 7a. Rate shell (100K / 1-day) + 10M whale coins at 60 days: <= 2% speedup, sum(pace) drops sharply.
+    // 6a. Rate shell (100K / 1-day) + 10M whale coins at 30 days: ~+1.98% speedup, sum(pace) drops sharply.
     function test_PumpPace_RateShell_100kPlus10M_Under2PctSpeedup() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
@@ -309,9 +300,9 @@ contract PumpPaceTest is PPPTestBase {
         _make100kOneDayShell(shell, token, key);
 
         address whale = makeAddr("whale_10m");
-        _buyExactOut(whale, key, 20_000_000e18, 4 ether);
+        _buyExactOut(whale, key, 40_000_000e18, 10 ether);
         uint256 sumBefore = token.pumpPace(shell) + token.pumpPace(whale);
-        uint256 movedExpected = (token.pumpPace(whale) * 10_000_000e18) / 20_000_000e18; // 166,666.5/day
+        uint256 movedExpected = (token.pumpPace(whale) * 10_000_000e18) / 40_000_000e18; // ~333,333.33/day
 
         vm.prank(whale);
         token.transfer(shell, 10_000_000e18);
@@ -320,15 +311,15 @@ contract PumpPaceTest is PPPTestBase {
         uint256 shellPaceAfter = token.pumpPace(shell);
         assertLe(sumAfter, sumBefore, "sum of paces must never increase");
 
-        // Exact weighted math: dl_new = (100K*1 + 10M*60) / 10.1M = 59.4158 days => ~169,988.3/day (+1.99% vs 166,666.5)
+        // dl_new = (100K*1 + 10M*30) / 10.1M = 29.7129 days => ~339,920/day (+1.98% vs 333,333)
         emit log_named_uint("shellPaceAfter (100K + 10M)", shellPaceAfter);
         emit log_named_uint("movedExpected", movedExpected);
         emit log_named_uint("sumDrop", sumBefore - sumAfter);
-        assertApproxEqAbs(shellPaceAfter, 169_988e18, 5e18);
+        assertApproxEqAbs(shellPaceAfter, 339_920e18, 10e18);
         assertLe(shellPaceAfter, (movedExpected * 10_200) / 10_000, "speedup must be <= 2%");
     }
 
-    // 7b. Quantify 100K / 1-day shell + small 100K whale chunk (weighted average trade-off).
+    // 6b. Quantify 100K / 1-day shell + small 100K whale chunk (weighted average trade-off).
     function test_PumpPace_RateShell_100kPlus100k_Quantified() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
@@ -336,7 +327,7 @@ contract PumpPaceTest is PPPTestBase {
         _make100kOneDayShell(shell, token, key);
 
         address whale = makeAddr("whale_100k");
-        _buyExactOut(whale, key, 20_000_000e18, 4 ether);
+        _buyExactOut(whale, key, 40_000_000e18, 10 ether);
         uint256 sumBefore = token.pumpPace(shell) + token.pumpPace(whale);
 
         vm.prank(whale);
@@ -346,15 +337,15 @@ contract PumpPaceTest is PPPTestBase {
         uint256 shellPaceAfter = token.pumpPace(shell);
         assertLe(sumAfter, sumBefore, "sum of paces must never increase");
 
-        // dl_new = (100K*1 + 100K*60) / 200K = 30.5 days => ~6,557/day (3.93x on 100K chunk, -93.4% vs shell's 100K/day!)
+        // dl_new = (100K*1 + 100K*30) / 200K = 15.5 days => ~12,903/day
         emit log_named_uint("shellPaceAfter (100K + 100K)", shellPaceAfter);
         emit log_named_uint("shellDaysLeftAfter", token.pumpPaceDaysLeft(shell));
-        assertApproxEqAbs(shellPaceAfter, 6_557e18, 5e18);
-        assertEq(token.pumpPaceDaysLeft(shell), 31); // ceil(30.5)
+        assertApproxEqAbs(shellPaceAfter, 12_903e18, 5e18);
+        assertEq(token.pumpPaceDaysLeft(shell), 16); // ceil(15.5)
         _expectSellRevert(shell, token, key, 100_000e18);
     }
 
-    // 8. Tiny-balance (101-token) shell + 100K whale coins: weighted merge gives ~0.10% speedup.
+    // 7. Tiny-balance (101-token) shell + 100K whale coins: weighted merge gives ~0.10% speedup.
     function test_PumpPace_TinyRateShell_NegligibleSpeedup() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
@@ -365,20 +356,20 @@ contract PumpPaceTest is PPPTestBase {
         assertEq(token.balanceOf(shell), 101e18);
 
         address whale = makeAddr("whale_tiny");
-        _buyExactOut(whale, key, 20_000_000e18, 4 ether);
+        _buyExactOut(whale, key, 40_000_000e18, 10 ether);
         uint256 sumBefore = token.pumpPace(shell) + token.pumpPace(whale);
 
         vm.prank(whale);
         token.transfer(shell, 100_000e18);
 
         assertLe(token.pumpPace(shell) + token.pumpPace(whale), sumBefore);
-        // dl_new = (101*0.00101 + 100K*60) / 100,101 ~= 59.9395 days => ~1,670/day (+0.10% vs 1,668/day)
+        // dl_new ~= 29.970 days => ~3,340/day (+0.20% vs 3,333/day)
         emit log_named_uint("tinyShellPaceAfter", token.pumpPace(shell));
-        assertApproxEqAbs(token.pumpPace(shell), 1_670e18, 5e18);
+        assertApproxEqAbs(token.pumpPace(shell), 3_340e18, 10e18);
         _expectSellRevert(shell, token, key, 10_000e18);
     }
 
-    // 8b. CRITICAL FIX VERIFIED: 60-wei grief (and 1,000x 60-wei griefs) from a 60-day whale barely move a 1-day holder.
+    // 8a. 60-wei grief (carries 2 wei pace at 30 daysLeft) and 1,000x 60-wei griefs barely move a 1-day holder.
     function test_PumpPace_Grief60Wei_And1000Transfers_NoStretch() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
@@ -389,7 +380,7 @@ contract PumpPaceTest is PPPTestBase {
         address whale = makeAddr("grief_whale");
         _buyExactOut(whale, key, 20_000_000e18, 4 ether);
 
-        // Single 60-wei grief transfer (carries 1 wei pace at 60 daysLeft)
+        // Single 60-wei grief transfer (carries 2 wei pace at 30 daysLeft)
         vm.prank(whale);
         token.transfer(victim, 60);
         uint256 afterOne = token.pumpPace(victim);
@@ -397,7 +388,6 @@ contract PumpPaceTest is PPPTestBase {
         emit log_named_uint("60-wei grief pace drop (wei)", deltaOne);
         assertLt(deltaOne, 1e10, "60-wei grief must change pace by ~0");
 
-        // 999 more 60-wei grief transfers (1,000 total)
         vm.startPrank(whale);
         for (uint256 i = 0; i < 999; i++) {
             token.transfer(victim, 60);
@@ -407,29 +397,27 @@ contract PumpPaceTest is PPPTestBase {
         uint256 deltaThousand = victimPaceBefore - afterThousand;
         emit log_named_uint("1000x 60-wei grief pace drop (wei)", deltaThousand);
         assertLt(deltaThousand, 1e13, "1000x 60-wei griefs must still change pace by ~0");
-        assertEq(token.pumpPaceDaysLeft(victim), 2); // barely over 1.000000000000000001 days!
+        assertEq(token.pumpPaceDaysLeft(victim), 2);
     }
 
-    // 8c. 1-token grief (and 1,000x 1-token griefs) from a 60-day whale to a 100K/1-day holder.
+    // 8b. 1-token grief (and 1,000x 1-token griefs) from a 30-day whale to a 100K/1-day holder.
     function test_PumpPace_Grief1Token_And1000Tokens_Quantified() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
         address victim = makeAddr("victim_1tok");
         _make100kOneDayShell(victim, token, key);
-        uint256 victimPaceBefore = token.pumpPace(victim); // 100_000e18
 
         address whale = makeAddr("grief_whale_1tok");
         _buyExactOut(whale, key, 20_000_000e18, 4 ether);
 
-        // Single 1-token grief transfer -> ~-0.058% (99,942/day vs 100,000/day)
+        // Single 1-token grief -> dl_new = (100K*1 + 1*30)/100,001 => ~99,972/day (-0.028%)
         vm.prank(whale);
         token.transfer(victim, 1e18);
         uint256 afterOneTok = token.pumpPace(victim);
         emit log_named_uint("1-token grief paceAfter", afterOneTok);
-        assertApproxEqAbs(afterOneTok, 99_942e18, 5e18);
-        assertGt(afterOneTok, 99_900e18, "1-token grief must barely move victim (< 0.1%)");
+        assertApproxEqAbs(afterOneTok, 99_972e18, 5e18);
 
-        // 999 more 1-token transfers (1,000 tokens total gifted by whale): dl_new ~= 1.58 days, pace ~= 63,749/day
+        // 999 more 1-token transfers (1,000 tokens gifted) -> ~78,295/day (dl_new ~= 1.29 days)
         vm.startPrank(whale);
         for (uint256 i = 0; i < 999; i++) {
             token.transfer(victim, 1e18);
@@ -437,36 +425,27 @@ contract PumpPaceTest is PPPTestBase {
         vm.stopPrank();
         uint256 afterThousandTok = token.pumpPace(victim);
         emit log_named_uint("1000x 1-token grief paceAfter", afterThousandTok);
-        assertGt(afterThousandTok, 60_000e18, "even 1000 gifted whale tokens must not stretch victim to 60 days");
+        assertGt(afterThousandTok, 75_000e18);
     }
 
-    // 9. Weighted merge improves late-add UX AND cannot speed up whale coins beyond newly minted X/30.
-    function test_PumpPace_WeightedPoolBuy_LateAddUX_AndNoWhaleSpeedup() public {
+    // 9. Weighted merge preserves late-add UX AND never adds more than newly minted X/30.
+    function test_PumpPace_WeightedPoolBuy_LateAddUX_And30DayWhale() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _make100kOneDayShell(alice, token, key);
 
-        // Small 10K top-up (daysLeft = 30): under max(daysLeft) pace crashed to 3,667/day;
-        // under weighted merge it stays ~30,250/day (3.64 daysLeft)!
         _buyExactOut(alice, key, 10_000e18, 1 ether);
         uint256 paceAfterTopUp = token.pumpPace(alice);
         emit log_named_uint("paceAfter10kTopUp", paceAfterTopUp);
         assertApproxEqAbs(paceAfterTopUp, 30_250e18, 50e18);
 
-        // Whale holding 5M of 60-day coins buys 5M fresh (daysLeft = 30):
-        // pace gain MUST be strictly <= 5M / 30 (worse than buying into a second wallet).
-        address wSource = makeAddr("wSource");
-        address wHolder = makeAddr("wHolder");
-        _buyExactOut(wSource, key, 20_000_000e18, 4 ether);
-        vm.prank(wSource);
-        token.transfer(wHolder, 5_000_000e18);
-
-        uint256 wPaceBefore = token.pumpPace(wHolder); // ~83,333.25/day (60 days)
-        uint256 freshBuy = 5_000_000e18;
-        _buyExactOut(wHolder, key, freshBuy, 2 ether);
-        uint256 wPaceAfter = token.pumpPace(wHolder);
-        emit log_named_uint("whale5M+5M paceBefore", wPaceBefore);
-        emit log_named_uint("whale5M+5M paceAfter", wPaceAfter);
-        assertLe(wPaceAfter, wPaceBefore + (freshBuy / token.PACE_DAYS()), "buy must never add more than X/30");
+        // Adding 5M to 5M (both at 30 days) produces exact 10M / 30.
+        address wHolder = makeAddr("wHolder30");
+        _buyExactOut(wHolder, key, 5_000_000e18, 2 ether);
+        uint256 before = token.pumpPace(wHolder);
+        _buyExactOut(wHolder, key, 5_000_000e18, 2 ether);
+        uint256 afterBuy = token.pumpPace(wHolder);
+        assertApproxEqAbs(afterBuy, uint256(10_000_000e18) / 30, 2);
+        assertLe(afterBuy, before + uint256(5_000_000e18) / 30);
     }
 
     // 10. Hook fee burns (PoolManager -> DEAD) create NO bag/Pump Pace on DEAD or PoolManager.
@@ -490,30 +469,30 @@ contract PumpPaceTest is PPPTestBase {
         PartialSellRouter pRouter = new PartialSellRouter(POOL_MANAGER);
 
         _buyExactOut(alice, key, 10_000_000e18, 2 ether);
+        uint256 startPace = token.pumpPace(alice);
         vm.prank(alice);
         token.approve(address(pRouter), type(uint256).max);
 
-        // Pull 333,333 into router, sell only 100,000 (keep 233,333 in router)
-        pRouter.pullAndPartialSell(key, alice, 333_333e18, 100_000e18);
+        pRouter.pullAndPartialSell(key, alice, startPace, 100_000e18);
 
         uint256 remSum = token.pumpPaceRemaining(alice) + token.pumpPaceRemaining(address(pRouter));
-        assertLe(remSum, 333_333e18 - 100_000e18);
-        assertApproxEqAbs(remSum, 233_333e18, 2);
+        assertLe(remSum, startPace - 100_000e18);
+        assertApproxEqAbs(remSum, startPace - 100_000e18, 2);
     }
 
-    // 12. Fuzz: sum of Pump Pace across wallets NEVER increases from transfers.
+    // 12. Fuzz: sum of Pump Pace across wallets NEVER increases from transfers (up to 100M bags).
     function testFuzz_SumOfPumpPaceNeverIncreasesOnTransfer(
         uint256 balA,
         uint256 balB,
         uint256 transferAmt
     ) public {
-        balA = bound(balA, 1_000e18, 30_000_000e18);
-        balB = bound(balB, 1_000e18, 30_000_000e18);
+        balA = bound(balA, 1_000e18, 100_000_000e18);
+        balB = bound(balB, 1_000e18, 100_000_000e18);
         transferAmt = bound(transferAmt, 1, balA);
 
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactOut(alice, key, balA, 10 ether);
-        _buyExactOut(bob, key, balB, 10 ether);
+        _buyExactOut(alice, key, balA, 50 ether);
+        _buyExactOut(bob, key, balB, 50 ether);
 
         uint256 sumBefore = token.pumpPace(alice) + token.pumpPace(bob);
         vm.prank(alice);
@@ -523,11 +502,11 @@ contract PumpPaceTest is PPPTestBase {
         assertLe(sumAfter, sumBefore, "sum of Pump Pace increased after transfer");
     }
 
-    // 13. Wallet-to-wallet transfers never revert due to Pump Pace cap (even after exhausting allowance).
+    // 13. Wallet-to-wallet transfers never revert due to Pump Pace; over-balance emits standard revert.
     function test_PumpPace_TransfersNeverBlocked() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, 10_000_000e18, 2 ether);
-        _sellExactIn(alice, token, key, 333_333e18);
+        _sellExactIn(alice, token, key, token.pumpPace(alice));
         assertEq(token.pumpPaceRemaining(alice), 0);
 
         vm.prank(alice);
@@ -536,7 +515,6 @@ contract PumpPaceTest is PPPTestBase {
         token.transfer(carol, 2_500_000e18);
         assertEq(token.balanceOf(carol), 2_500_000e18);
 
-        // Over-balance transfer must revert with standard ERC20InsufficientBalance (not div-by-zero).
         address broke = makeAddr("broke");
         vm.prank(broke);
         vm.expectRevert();

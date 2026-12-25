@@ -81,29 +81,33 @@ contract PPPV2UpgradesTest is PPPTestBase {
         );
         _assertVaultAccountingExact();
 
-        // 4. Creator tokens immediately receive Pump Pace capped at PACE_CAP (333,333 / day).
-        assertEq(token.pumpPace(creator), token.PACE_CAP(), "dev tokens must hit PACE_CAP");
+        // 4. Creator tokens immediately receive Pump Pace = devTokensOut / 30 (no cap; 30-day DCA out).
+        uint256 expectedPace = devTokensOut / token.PACE_DAYS();
+        assertEq(token.pumpPace(creator), expectedPace, "dev tokens must get bag/30 Pump Pace");
+        emit log_named_uint("devTokensOut", devTokensOut);
+        emit log_named_uint("devDailyPace (1/30)", expectedPace);
 
-        // 5. Creator has ZERO exemption from the rolling 24h Pump Pace cap (333,333 tokens/day).
+        // 5. Creator has ZERO exemption from the rolling 24h Pump Pace (bag / 30).
         vm.startPrank(creator);
         token.approve(address(directRouter), type(uint256).max);
         vm.stopPrank();
 
-        // Attempting to sell 333,334 tokens MUST revert with DailySellCapExceeded
+        // Attempting to sell expectedPace + 1 token MUST revert with DailySellCapExceeded
         vm.prank(creator);
         vm.expectRevert(
-            abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, creator, 333_334e18, 333_333e18)
+            abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, creator, expectedPace + 1, expectedPace)
         );
         directRouter.swap(
             key,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(333_334e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            SwapParams({zeroForOne: false, amountSpecified: -int256(expectedPace + 1), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
             creator,
             creator
         );
 
-        // Selling exact 333,333 tokens succeeds
-        uint256 ethOut = _sellExactIn(creator, token, key, 333_333e18);
-        assertGt(ethOut, 0, "selling 333,333 should succeed");
+        // Selling exact expectedPace succeeds
+        uint256 ethOut = _sellExactIn(creator, token, key, expectedPace);
+        assertGt(ethOut, 0, "selling 1/30 should succeed");
+        emit log_named_uint("devDay1EthOut", ethOut);
 
         // Selling even 1 token more in the same 24h window MUST revert
         vm.prank(creator);
@@ -117,9 +121,9 @@ contract PPPV2UpgradesTest is PPPTestBase {
             creator
         );
 
-        // After 24h window resets, creator can sell another 333,333 tokens
+        // After 24h window resets, creator can sell another expectedPace
         vm.warp(block.timestamp + 24 hours);
-        uint256 ethOutDay2 = _sellExactIn(creator, token, key, 333_333e18);
+        uint256 ethOutDay2 = _sellExactIn(creator, token, key, expectedPace);
         assertGt(ethOutDay2, 0, "day 2 sell should succeed");
     }
 

@@ -113,7 +113,7 @@ contract FrontendSwapEncodingTest is PPPTestBase {
         emit log_named_uint("buy received", got);
         assertGt(got, 0, "buy failed");
         assertApproxEqRel(got, quoted, 1e15, "buy differs from quote");
-        assertEq(token.pumpPace(alice), got / token.PACE_DAYS() > token.PACE_CAP() ? token.PACE_CAP() : got / token.PACE_DAYS(), "router buy must credit Pump Pace to recipient");
+        assertEq(token.pumpPace(alice), got / token.PACE_DAYS(), "router buy must credit Pump Pace (bag/30) to recipient");
         assertEq(token.pumpPace(UR), 0, "UniversalRouter must hold 0 Pump Pace after buy");
         assertEq(token.pumpPace(address(POOL_MANAGER)), 0, "PoolManager must hold 0 Pump Pace");
 

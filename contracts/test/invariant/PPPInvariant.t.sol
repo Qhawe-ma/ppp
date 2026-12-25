@@ -138,7 +138,6 @@ contract PPPInvariantTest is PPPTestBase {
 
         for (uint256 i = 0; i < 4; i++) {
             address a = handler.actors(i);
-            assertLe(invToken.pumpPace(a), invToken.PACE_CAP(), "pace > PACE_CAP");
             if (invToken.balanceOf(a) == 0) {
                 assertEq(invToken.pumpPace(a), 0, "zero balance must have zero pace");
             }
@@ -150,17 +149,20 @@ contract PPPInvariantTest is PPPTestBase {
     function test_SybilSplitEmpiricalBound() public {
         (PPPToken tok, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
 
-        // 10 distinct Sybil wallets buying directly from the pool at block 0 each hit PACE_CAP (333,333/day)
+        // With no PACE_CAP, 10 wallets each get bought/30 — identical combined pace to 1 wallet buying the sum.
         uint256 numWallets = 10;
+        uint256 totalBought;
         uint256 totalSoldDay0;
         for (uint256 i = 0; i < numWallets; i++) {
             address sybil = makeAddr(string.concat("sybil_", vm.toString(i)));
             vm.deal(sybil, 1 ether);
             uint256 bought = _buyExactIn(sybil, key, 0.08 ether);
-            assertGt(bought, 10_000_000e18);
-            _sellExactIn(sybil, tok, key, 333_333e18);
-            totalSoldDay0 += 333_333e18;
+            uint256 pace = bought / tok.PACE_DAYS();
+            assertEq(tok.pumpPace(sybil), pace);
+            _sellExactIn(sybil, tok, key, pace);
+            totalBought += bought;
+            totalSoldDay0 += pace;
         }
-        assertEq(totalSoldDay0, numWallets * 333_333e18);
+        assertApproxEqAbs(totalSoldDay0, totalBought / tok.PACE_DAYS(), numWallets);
     }
 }

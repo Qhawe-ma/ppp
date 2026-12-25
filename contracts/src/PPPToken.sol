@@ -5,11 +5,11 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IPPPToken} from "./interfaces/IPPPToken.sol";
 
 /// @title PPPToken
-/// @notice Ownerless ERC-20 enforcing "Pump Pace" — traveling per-wallet daily sell speed:
-///         - Buying X tokens from PoolManager adds X / 30 pace (30-day linear exit), merged via balance-weighted daysLeft and capped at PACE_CAP (333,333 / 24h).
+/// @notice Ownerless ERC-20 enforcing "Pump Pace: everyone DCAs out over 30 days":
+///         - No per-wallet hard cap: buying X tokens from PoolManager adds X / 30 pace (30-day linear exit for every bag size), merged via balance-weighted daysLeft.
 ///         - Selling keeps pumpPace constant (linear exit, no geometric decay tail). When balance hits 0, pumpPace resets to 0.
 ///         - Wallet-to-wallet transfers are NEVER blocked and move pumpPace + active soldInWindow proportionally to sender balance.
-///         - Receiving tokens merges pace via balance-weighted daysLeft: (recvBal + X) / ((recvBal*dl_recv + X*dl_in) / (recvBal + X)), capped at min(PACE_CAP, recvPace + inPace).
+///         - Receiving tokens merges pace via balance-weighted daysLeft: (recvBal + X) / ((recvBal*dl_recv + X*dl_in) / (recvBal + X)), clamped to <= recvPace + inPace.
 ///         - No 48h transfer-in lock: received coins sell immediately at their inherited Pump Pace.
 ///         - Dust exit: total balance <= 100 tokens can always sell 100% without touching the 24h window.
 ///         - EIP-1153 bidirectional same-tx transient router pass-through keeps PoolManager and routers at 0 Pump Pace.
@@ -18,7 +18,6 @@ contract PPPToken is ERC20, IPPPToken {
     uint256 public constant TOTAL_SUPPLY = 1_000_000_000e18;
     uint256 public constant DAILY_WINDOW = 86_400; // 24 hours
     uint256 public constant PACE_DAYS = 30; // 1/30 of bought bag per 24h (~30-day linear exit)
-    uint256 public constant PACE_CAP = 333_333e18; // replaces old 200k HARD_CAP (10M / 30 ~= 333,333)
     uint256 public constant DUST_THRESHOLD = 100e18;
     address public constant DEAD = 0x000000000000000000000000000000000000dEaD;
 
@@ -40,6 +39,7 @@ contract PPPToken is ERC20, IPPPToken {
     address public immutable hook;
 
     // Single 256-bit storage slot per wallet (replaces old SellWindow + 9 LockBuckets = 10 slots).
+    // Overflow check: TOTAL_SUPPLY = 1e27 << type(uint104).max (~2.028e31), so pace and soldInWindow always fit without a cap.
     struct PaceState {
         uint48 windowStart;
         uint104 pace;
@@ -348,30 +348,21 @@ contract PPPToken is ERC20, IPPPToken {
     ///           mergedPace   = (recvBal + inBal)^2 / (recvBal^2 / recvPace + inBal^2 / inPace)
     ///         Each denominator term rounds UP and the final division rounds DOWN so pace always rounds down.
     ///         By Cauchy-Schwarz, mergedPace <= recvPace + inPace unconditionally (enforced explicitly too),
-    ///         and capped at PACE_CAP. Max supply 1e27 => (1e27)^2 = 1e54 << 2^256 - 1 (overflow-free).
+    ///         No PACE_CAP: everyone DCAs out over 30 days regardless of bag size.
+    ///         Max supply 1e27 => (1e27)^2 = 1e54 << 2^256 - 1 (overflow-free).
     function _mergeWeightedDaysLeft(uint256 recvBal, uint256 recvPace, uint256 inBal, uint256 inPace)
         internal
         pure
         returns (uint256 merged)
     {
-        if (recvBal == 0) {
-            return inPace > PACE_CAP ? PACE_CAP : inPace;
-        }
-        if (inBal == 0) {
-            return recvPace > PACE_CAP ? PACE_CAP : recvPace;
-        }
+        if (recvBal == 0) return inPace;
+        if (inBal == 0) return recvPace;
         if (recvPace == 0) {
             // Avoid 1-wei rounding-dust bricking a buyer; only keep 0 pace if balance exceeds dust threshold.
-            if (recvBal <= DUST_THRESHOLD) {
-                return inPace > PACE_CAP ? PACE_CAP : inPace;
-            }
-            return 0;
+            return recvBal <= DUST_THRESHOLD ? inPace : 0;
         }
         if (inPace == 0) {
-            if (inBal <= DUST_THRESHOLD) {
-                return recvPace > PACE_CAP ? PACE_CAP : recvPace;
-            }
-            return 0;
+            return inBal <= DUST_THRESHOLD ? recvPace : 0;
         }
 
         // Exact integer ceiling of recvBal^2 / recvPace and inBal^2 / inPace (both >= 1).
@@ -383,10 +374,9 @@ contract PPPToken is ERC20, IPPPToken {
         // Floor division rounds pace down.
         merged = (totalBal * totalBal) / wSum;
 
-        // Enforce min(PACE_CAP, recvPace + inPace) explicitly alongside Cauchy-Schwarz proof.
-        uint256 cap = recvPace + inPace;
-        if (cap > PACE_CAP) cap = PACE_CAP;
-        if (merged > cap) merged = cap;
+        // Enforce sum clamp explicitly alongside Cauchy-Schwarz proof.
+        uint256 sumCap = recvPace + inPace;
+        if (merged > sumCap) merged = sumCap;
     }
 
     function _handleRouterSell(address router, uint256 value, uint256 transitAmt) internal {
@@ -417,7 +407,6 @@ contract PPPToken is ERC20, IPPPToken {
         // Virtual pre-sell state restores the FULL transit slice so partial router sells cannot undercount pace or sold.
         uint256 preSellBal = origBal + transitAmt;
         uint256 checkPace = uint256(origSt.pace) + transitPace;
-        if (checkPace > PACE_CAP) checkPace = PACE_CAP;
 
         (uint256 checkSold, uint256 checkStart) =
             _mergeActiveSold(origSt.windowStart, origSt.soldInWindow, transitStart, transitSold);
@@ -546,13 +535,13 @@ contract PPPToken is ERC20, IPPPToken {
         bool bActive = bStart != 0 && ts < bStart + DAILY_WINDOW && bSold > 0;
 
         if (!aActive && !bActive) return (0, 0);
-        if (!aActive) return (bSold > PACE_CAP ? PACE_CAP : bSold, bStart);
-        if (!bActive) return (aSold > PACE_CAP ? PACE_CAP : aSold, aStart);
+        if (!aActive) return (bSold > TOTAL_SUPPLY ? TOTAL_SUPPLY : bSold, bStart);
+        if (!bActive) return (aSold > TOTAL_SUPPLY ? TOTAL_SUPPLY : aSold, aStart);
 
         uint256 total = aSold + bSold;
         // Amount-weighted windowStart prevents both dust-extending and dust-shortening griefing.
         mergedStart = (aSold * aStart + bSold * bStart) / total;
-        mergedSold = total > PACE_CAP ? PACE_CAP : total;
+        mergedSold = total > TOTAL_SUPPLY ? TOTAL_SUPPLY : total;
     }
 
     function _recordSellTransit(

@@ -24,7 +24,7 @@ contract PPPSecurityTest is PPPTestBase {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactIn(alice, key, 0.25 ether); // > 50M tokens
 
-        uint256 pace = token.PACE_CAP();
+        uint256 pace = token.pumpPace(alice);
         _sellExactIn(alice, token, key, pace);
 
         // Alice transfers 10M to fresh Bob mid-window: Bob inherits both pace and soldInWindow (0 remaining!)
@@ -51,14 +51,14 @@ contract PPPSecurityTest is PPPTestBase {
         _sellExactIn(bob, token, key, bobPace);
     }
 
-    // Test #10: Attacker sending small tokens to Whale cannot raise Whale's PACE_CAP (or block selling)
+    // Test #10: Attacker sending small tokens to Whale does not block or shrink Whale's 30-day sell pace
     function test_NoDustGriefingSurface() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactIn(bob, key, 0.25 ether); // Innocent whale Bob (> 50M, at PACE_CAP)
+        uint256 bobBought = _buyExactIn(bob, key, 0.25 ether); // Innocent whale Bob (> 50M)
         _buyExactIn(alice, key, 0.01 ether); // Attacker Alice
 
         uint256 bobPaceBefore = token.pumpPace(bob);
-        assertEq(bobPaceBefore, token.PACE_CAP());
+        assertEq(bobPaceBefore, bobBought / token.PACE_DAYS());
 
         // Attacker sends 1 token and 500 tokens to Bob
         vm.startPrank(alice);
@@ -66,16 +66,16 @@ contract PPPSecurityTest is PPPTestBase {
         token.transfer(bob, 500e18);
         vm.stopPrank();
 
-        // Bob keeps PACE_CAP and sells full 333,333 tokens cleanly
-        assertEq(token.pumpPace(bob), bobPaceBefore);
-        uint256 ethOut = _sellExactIn(bob, token, key, 333_333e18);
+        // Bob keeps his ~30-day pace and sells cleanly
+        assertGe(token.pumpPace(bob), bobPaceBefore);
+        uint256 ethOut = _sellExactIn(bob, token, key, bobPaceBefore);
         assertGt(ethOut, 0);
     }
 
-    // Test #11: Borrow-to-inflate blocked (Small Wallet C gets 4M from whale -> max(daysLeft) keeps whale pace, never boosts to PACE_CAP)
+    // Test #11: Borrow-to-inflate blocked (Small Wallet C gets 4M from whale -> weighted merge preserves 30-day DCA, cannot dump)
     function test_Bypass_BorrowToInflateBlocked() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
-        _buyExactIn(alice, key, 0.25 ether); // Whale lender (> 50M, slow daysLeft)
+        _buyExactIn(alice, key, 0.25 ether); // Whale lender (> 50M, 30-day pace)
         uint256 carolBuy = _buyExactIn(carol, key, 0.00015 ether); // ~50k tokens
         uint256 carolPaceBefore = token.pumpPace(carol);
         assertLt(carolPaceBefore, 10_000e18);
@@ -85,18 +85,18 @@ contract PPPSecurityTest is PPPTestBase {
         vm.prank(alice);
         token.transfer(carol, 4_000_000e18);
 
-        // Carol's merged pace stays strictly <= sum of Alice's moved pace + Carol's old pace (far below PACE_CAP)
+        // Sum of paces never increases; Carol gets (carolBuy + 4M) / 30 (~135K/day), nowhere near dumping 4M.
         uint256 carolPaceAfter = token.pumpPace(carol);
         assertLe(token.pumpPace(alice) + carolPaceAfter, alicePaceBefore + carolPaceBefore);
-        assertLt(carolPaceAfter, token.PACE_CAP());
+        assertApproxEqAbs(carolPaceAfter, (carolBuy + 4_000_000e18) / token.PACE_DAYS(), 10);
 
-        // Carol tries to sell 333,333 tokens -> reverts
+        // Carol tries to sell carolPaceAfter + 1 -> reverts
         vm.startPrank(carol);
-        token.approve(address(directRouter), 333_333e18);
+        token.approve(address(directRouter), carolPaceAfter + 1);
         vm.expectRevert();
         directRouter.swap(
             key,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(333_333e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            SwapParams({zeroForOne: false, amountSpecified: -int256(carolPaceAfter + 1), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
             carol,
             carol
         );
@@ -116,14 +116,17 @@ contract PPPSecurityTest is PPPTestBase {
         safe.buy(directRouter, key, 0.1 ether);
         assertGt(token.balanceOf(address(safe)), 10_000_000e18);
 
-        // Next tx/block: Safe tries to dump 500,000 tokens -> reverts
+        uint256 safePace = token.pumpPace(address(safe));
+        assertEq(safePace, token.balanceOf(address(safe)) / token.PACE_DAYS());
+
+        // Next tx/block: Safe tries to dump safePace + 1 -> reverts
         vm.roll(block.number + 1);
         safe.approveToken(address(token), address(directRouter), type(uint256).max);
         vm.expectRevert();
-        safe.sell(directRouter, key, 500_000e18);
+        safe.sell(directRouter, key, safePace + 1);
 
-        // Selling 333,333 succeeds
-        safe.sell(directRouter, key, 333_333e18);
+        // Selling exact bag/30 pace succeeds
+        safe.sell(directRouter, key, safePace);
     }
 
     // Test #14: Selling into an unauthorized shadow Uniswap v4 pool on PoolManager is STILL capped
@@ -154,13 +157,16 @@ contract PPPSecurityTest is PPPTestBase {
             })
         );
 
-        // Alice tries to sell 500,000 tokens into the shadow v4 pool -> STILL hits to == PoolManager -> REVERTS!
+        uint256 alicePace = token.pumpPace(alice);
+        assertEq(alicePace, token.balanceOf(alice) / token.PACE_DAYS());
+
+        // Alice tries to sell alicePace + 1 into the shadow v4 pool -> STILL hits to == PoolManager -> REVERTS!
         vm.startPrank(alice);
-        token.approve(address(directRouter), 500_000e18);
+        token.approve(address(directRouter), alicePace + 1);
         vm.expectRevert();
         directRouter.swap(
             shadowKey,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(500_000e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            SwapParams({zeroForOne: false, amountSpecified: -int256(alicePace + 1), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
             alice,
             alice
         );

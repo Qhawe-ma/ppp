@@ -10,7 +10,7 @@ import {PPPToken} from "../../src/PPPToken.sol";
 import {IPPPHook} from "../../src/interfaces/IPPPHook.sol";
 
 /// @notice Explicit coverage for the Pump Pace parameters:
-///         1/30 daily Pump Pace capped at 333,333 / 24h, 100-token dust exit, no 48h transfer-in lock.
+///         Pump Pace: everyone DCAs out over 30 days (bag / 30, no hard cap), 100-token dust exit, no 48h lock.
 contract PPPAntiDumpParamsTest is PPPTestBase {
     function setUp() public {
         _setUpForkAndProtocol();
@@ -54,7 +54,6 @@ contract PPPAntiDumpParamsTest is PPPTestBase {
     function test_Constants_PumpPace() public {
         (PPPToken token,,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         assertEq(token.PACE_DAYS(), 30, "1/30 per day");
-        assertEq(token.PACE_CAP(), 333_333e18, "333,333/day cap replaces 200k");
         assertEq(token.DUST_THRESHOLD(), 100e18);
         assertEq(token.DAILY_WINDOW(), 24 hours, "sell window stays rolling 24h");
     }
@@ -96,36 +95,38 @@ contract PPPAntiDumpParamsTest is PPPTestBase {
         assertEq(token.pumpPace(alice), pace);
     }
 
-    function test_PumpPaceCapBoundary_At10M() public {
+    function test_PumpPace_At10M_NoCap_ExactOneThirtieth() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, 10_000_000e18, 2 ether);
 
-        assertEq(token.pumpPace(alice), 333_333e18);
+        uint256 pace = uint256(10_000_000e18) / 30;
+        assertEq(token.pumpPace(alice), pace);
         _expectSellRevert(
             alice,
             token,
             key,
-            333_333e18 + 1,
-            abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, alice, 333_333e18 + 1, 333_333e18)
+            pace + 1,
+            abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, alice, pace + 1, pace)
         );
-        _sellExactIn(alice, token, key, 333_333e18);
-        assertEq(token.pumpPace(alice), 333_333e18);
+        _sellExactIn(alice, token, key, pace);
+        assertEq(token.pumpPace(alice), pace);
     }
 
-    function testFuzz_FlatPaceCap_HolderAtOrAbove10M(uint256 bal) public {
+    function testFuzz_UncappedPumpPace_HolderAtOrAbove10M(uint256 bal) public {
         bal = bound(bal, 10_000_000e18, 50_000_000e18);
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, bal, 10 ether);
 
-        assertEq(token.pumpPace(alice), 333_333e18);
+        uint256 pace = bal / 30;
+        assertEq(token.pumpPace(alice), pace);
         _expectSellRevert(
             alice,
             token,
             key,
-            333_333e18 + 1,
-            abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, alice, 333_333e18 + 1, 333_333e18)
+            pace + 1,
+            abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, alice, pace + 1, pace)
         );
-        _sellExactIn(alice, token, key, 333_333e18);
+        _sellExactIn(alice, token, key, pace);
     }
 
     function test_DustExit_Exactly100_SellsEverything() public {
