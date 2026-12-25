@@ -2838,3 +2838,305 @@ dialog::backdrop {
     grid-template-columns: 1fr;
   }
 }
+
+/* Pump Pace explainer (How it works) */
+.ppExplainer {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.ppBlock {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.ppBlock h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.ppSub {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.ppChips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ppChip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ppChip small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ppChip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0a0c0b;
+}
+.ppChip.on small {
+  color: #0a0c0b;
+}
+.ppSlider {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ppSlider input {
+  width: 100%;
+  accent-color: #8fb800;
+}
+.ppReadout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ppReadout b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ppDay {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #0a0c0b !important;
+  font-size: 13px;
+}
+.ppBar {
+  position: relative;
+  height: 22px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.ppBarTall {
+  height: 34px;
+}
+.ppBarSmall {
+  height: 10px;
+  border-radius: 5px;
+}
+.ppFill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 0.28s ease;
+}
+.ppTicks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ppDone {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.ppSplit {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.ppSplitCol {
+  display: grid;
+  gap: 8px;
+}
+.ppSplitCol small {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ppSplitHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.ppSplitHead b {
+  color: var(--ink);
+}
+.ppGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.ppMini {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.ppTransfer {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  align-items: stretch;
+}
+.ppWallet {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.ppWallet small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ppWallet b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ppWallet.empty {
+  border-style: dashed;
+}
+.ppBadge {
+  justify-self: start;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #0a0c0b;
+  font-size: 12px;
+  font-weight: 650;
+}
+.ppBadge.off {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 500;
+}
+.ppLane {
+  position: relative;
+  height: 40px;
+}
+.ppLane::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-left: 2px dashed var(--line);
+}
+.ppPacket {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) translateY(calc((var(--t) - 0.5) * 10px));
+  transition: opacity 0.25s ease;
+}
+.ppPacket span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #0a0c0b;
+  font-weight: 650;
+}
+.ppNote {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.ppWindow {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+.ppWindow .ppSub {
+  margin: 0 0 6px;
+}
+.ppRing {
+  width: 80px;
+  height: 80px;
+}
+.ppRingTrack {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 8;
+}
+.ppRingFill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.ppRingText {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.ppRingSub {
+  font-size: 9px;
+  fill: var(--muted);
+}
+@media (min-width: 760px) {
+  .ppSplit {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  .ppTransfer {
+    grid-template-columns: 1fr 150px 1fr;
+    align-items: center;
+  }
+  .ppLane {
+    height: 60px;
+  }
+  .ppLane::before {
+    left: 0;
+    right: 0;
+    top: 50%;
+    bottom: auto;
+    border-left: 0;
+    border-top: 2px dashed var(--line);
+  }
+  .ppPacket {
+    transform: translate(-50%, -50%) translateX(calc((var(--t) - 0.5) * 90px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ppFill,
+  .ppPacket {
+    transition: none;
+  }
+}

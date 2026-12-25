@@ -27,6 +27,7 @@ import { formatUnits, isAddress, parseEventLogs, type Address, type Hex } from "
 import { Home, Avatar, Graph, Change, Tabs, fmt, type Coin } from "./Market";
 import { CoinDetail, PreviewUnavailable } from "./Coin";
 import { previewCoin } from "./lib/previewCoins";
+import { PumpPaceExplainer } from "./PumpPaceExplainer";
 import { useCoins, useLaunchFee, useSellStatus, useVault } from "./lib/data";
 import { useWalletAuth } from "./lib/walletContext";
 import {
@@ -1181,6 +1182,7 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
           <li>Hold 100 tokens or less and you can sell all of it.</li>
           <li>Your daily window resets 24 hours after your first sell.</li>
         </ul>
+        <PumpPaceExplainer />
       </section>
 
       <section className="howCard">
