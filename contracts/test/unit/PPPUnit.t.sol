@@ -213,13 +213,25 @@ contract PPPUnitTest is PPPTestBase {
         );
         vm.stopPrank();
 
-        // Bob transfers 100 tokens to fresh Carol -> no 48h lock; dust exit allows immediate full sell
+        // Bob transfers 100 tokens to fresh Carol -> no 48h lock, but transferred-in dust is not a
+        // leftover tail, so Carol sells at her inherited pace (dust loophole closed).
         vm.prank(bob);
         token.transfer(carol, 100e18);
-        assertEq(token.pumpPaceRemaining(carol), 100e18);
-        _sellExactIn(carol, token, key, 100e18);
-        assertEq(token.balanceOf(carol), 0);
-        assertEq(token.pumpPace(carol), 0);
+        assertLt(token.pumpPaceRemaining(carol), 100e18);
+        assertEq(token.pumpPaceRemaining(carol), token.pumpPace(carol));
+        uint256 carolDay1 = token.pumpPaceRemaining(carol);
+        vm.startPrank(carol);
+        token.approve(address(directRouter), 100e18);
+        vm.expectRevert();
+        directRouter.swap(
+            key,
+            SwapParams({zeroForOne: false, amountSpecified: -int256(100e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            carol,
+            carol
+        );
+        vm.stopPrank();
+        _sellExactIn(carol, token, key, carolDay1);
+        assertEq(token.balanceOf(carol), 100e18 - carolDay1);
     }
 
     // Test #8: Wallet-to-wallet transfers are ALWAYS open (before and after hitting daily sell cap)

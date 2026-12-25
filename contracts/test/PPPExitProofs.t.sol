@@ -134,24 +134,20 @@ contract PPPExitProofsTest is PPPTestBase {
         console2.log("carolPace:", token.pumpPace(carol));
         console2.log("carolRemainingToday:", token.pumpPaceRemaining(carol));
 
-        assertEq(token.pumpPace(bob), 0, "receiver of >100 tokens from 0-pace holder gets 0 pace");
-        assertEq(token.pumpPaceRemaining(bob), 0, "receiver of >100 tokens from 0-pace holder can sell 0/day");
-        vm.startPrank(bob);
-        token.approve(address(directRouter), 1e18);
-        vm.expectRevert(abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, bob, 1e18, 0));
-        directRouter.swap(
-            key,
-            SwapParams({zeroForOne: false, amountSpecified: -int256(1e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
-            bob,
-            bob
-        );
-        vm.stopPrank();
+        // Stuck-wallet fix: a receiver of >100 zero-pace tokens is treated as starting a fresh 30-day exit,
+        // so it can sell 1/30 a day even before buying or receiving more, but not more than that.
+        assertEq(token.pumpPace(bob), 0, "stored pace stays 0 until bob's first sell");
+        uint256 bobFresh = uint256(10_000e18) / 30;
+        assertEq(token.pumpPaceRemaining(bob), bobFresh, "stuck receiver can sell 1/30 of its balance today");
+        _expectSellRevert(bob, token, key, bobFresh + 1);
 
-        // Dust exit still allows <= 100 tokens to exit immediately.
+        // Dust loophole fix: 50 tokens received by transfer are not the tail of carol's own exit,
+        // so they sell at 1/30 a day instead of exiting in full.
         assertEq(token.pumpPace(carol), 0);
-        assertEq(token.pumpPaceRemaining(carol), 50e18, "dust exit unlocks <=100 tokens");
-        _sellExactIn(carol, token, key, 50e18);
-        assertEq(token.balanceOf(carol), 0, "carol exited 50 dust tokens immediately");
+        assertEq(token.pumpPaceRemaining(carol), uint256(50e18) / 30, "transferred-in dust sells at 1/30 a day");
+        _expectSellRevert(carol, token, key, 50e18);
+        _sellExactIn(carol, token, key, uint256(50e18) / 30);
+        assertEq(token.balanceOf(carol), 50e18 - uint256(50e18) / 30, "carol sold one day's slice of transferred dust");
 
         // Bob (10,000 zero-pace tokens) buys 10,000 fresh tokens from pool.
         // Zero-pace lock-up fix: his 10,000 zero-pace tokens count as a fresh 30-day bag (10,000 / 30),
@@ -519,8 +515,9 @@ contract PPPExitProofsTest is PPPTestBase {
     }
 
     function test_Proof3e_DustThresholdBoundary() public {
-        // Honest edge case: splitting a tiny 4,000-token bag into 50 wallets of 80 tokens each
-        // puts every wallet <= DUST_THRESHOLD (100e18), so all 50 exit on Day 1.
+        // Was the dust loophole: splitting a tiny 4,000-token bag into 50 wallets of 80 tokens each
+        // put every wallet <= DUST_THRESHOLD (100e18), so all 50 exited on Day 1.
+        // Now transfer-split dust sells at its inherited pace, so the split takes ~30 days.
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         uint256 tinyBag = 4_000e18;
         uint256 n = 50;
@@ -535,10 +532,30 @@ contract PPPExitProofsTest is PPPTestBase {
             _sellExactIn(w, token, key, rem);
             soldDay1 += rem;
         }
-        console2.log("=== Proof 3e (honest dust boundary): 4,000 tokens split 50x80 ===");
+        console2.log("=== Proof 3e (dust split closed): 4,000 tokens split 50x80 ===");
         console2.log("soldDay1:", soldDay1);
         console2.log("aliceRemaining:", token.balanceOf(alice));
-        assertEq(soldDay1, tinyBag, "all 50 dust wallets exited 100% on day 1");
+        assertLe(soldDay1, tinyBag / 30 + n, "dust split sells at most ~1/30 on day 1");
+
+        uint256 exitDay = 1;
+        for (uint256 day = 2; day <= 40; day++) {
+            skip(24 hours);
+            uint256 left;
+            for (uint256 i = 0; i < n; i++) {
+                address w = makeAddr(string.concat("dust_", vm.toString(i)));
+                uint256 rem = token.pumpPaceRemaining(w);
+                if (rem > 0) _sellExactIn(w, token, key, rem);
+                left += token.balanceOf(w);
+            }
+            if (day == 29) assertGt(left, 0, "dust split cannot fully exit before day 30");
+            if (left == 0) {
+                exitDay = day;
+                break;
+            }
+        }
+        console2.log("exitDay:", exitDay);
+        assertGe(exitDay, 30, "dust split exits in ~30 days, not faster");
+        assertLe(exitDay, 31, "dust split exits in ~30 days");
     }
 
     // =========================================================================
@@ -568,7 +585,7 @@ contract PPPExitProofsTest is PPPTestBase {
         _buyExactOut(alice, key, 1_000_000e18, 2 ether); // seed ETH so sells work
 
         address stuck = _makeZeroPaceHolder(token, "stuckBuyer", 10_000e18);
-        assertEq(token.pumpPaceRemaining(stuck), 0, "stuck before buying");
+        assertEq(token.pumpPaceRemaining(stuck), uint256(10_000e18) / 30, "stuck wallet shows fresh 1/30 exit");
 
         _buyExactOut(stuck, key, 10_000e18, 1 ether);
         uint256 bal = token.balanceOf(stuck);
@@ -646,5 +663,282 @@ contract PPPExitProofsTest is PPPTestBase {
         console2.log("exitDay:", exitDay);
         assertGe(exitDay, 30, "exit takes >= 30 days");
         assertLe(exitDay, 31, "exit takes ~30 days");
+    }
+
+    // =========================================================================
+    // Regression: stuck wallet sells on its own (no buy, no incoming transfer)
+    // =========================================================================
+
+    function _sellViaInterRouter(address user, PPPToken token, PoolKey memory key, uint256 amt) internal {
+        vm.startPrank(user);
+        token.approve(address(interRouter), amt);
+        interRouter.sellViaRouter(key, amt, user, user);
+        vm.stopPrank();
+    }
+
+    function _stuckWalletExit(bool viaRouter) internal {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether); // seed ETH so sells work
+
+        address stuck = _makeZeroPaceHolder(token, viaRouter ? "stuckRouter" : "stuckDirect", 9_000e18);
+        uint256 daily = uint256(9_000e18) / 30;
+        assertEq(token.pumpPaceRemaining(stuck), daily, "stuck wallet can sell 1/30 on day 1");
+
+        // Cannot dump the whole bag on day 1.
+        _expectSellRevert(stuck, token, key, 9_000e18);
+        _expectSellRevert(stuck, token, key, daily + 1);
+
+        uint256 exitDay;
+        uint256 day1Sold;
+        for (uint256 day = 1; day <= 40; day++) {
+            uint256 rem = token.pumpPaceRemaining(stuck);
+            if (rem > 0) {
+                if (viaRouter) _sellViaInterRouter(stuck, token, key, rem);
+                else _sellExactIn(stuck, token, key, rem);
+            }
+            if (day == 1) {
+                day1Sold = rem;
+                assertGt(token.pumpPace(stuck), 0, "first sell stores the fresh 30-day pace");
+                // Same day: nothing more can be sold.
+                _expectSellRevert(stuck, token, key, 1);
+            }
+            if (day == 29) assertGt(token.balanceOf(stuck), 0, "cannot fully exit before day 30");
+            if (token.balanceOf(stuck) == 0) {
+                exitDay = day;
+                break;
+            }
+            skip(24 hours);
+        }
+        console2.log(viaRouter ? "=== Stuck wallet exit via router ===" : "=== Stuck wallet exit direct ===");
+        console2.log("day1Sold:", day1Sold);
+        console2.log("exitDay:", exitDay);
+        assertEq(day1Sold, daily, "day 1 sells exactly 1/30");
+        assertEq(token.balanceOf(stuck), 0, "fully exited");
+        assertGe(exitDay, 30, "exit takes >= 30 days");
+        assertLe(exitDay, 31, "exit takes ~30 days");
+    }
+
+    function test_Regression_StuckWallet_DirectSell_ExitsIn30Days() public {
+        _stuckWalletExit(false);
+    }
+
+    function test_Regression_StuckWallet_RouterSell_ExitsIn30Days() public {
+        _stuckWalletExit(true);
+    }
+
+    // =========================================================================
+    // Regression: dust loophole closed for splits into 2, 10, 50 and 200 wallets
+    // =========================================================================
+
+    function _dustSplitExit(uint256 n) internal {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        uint256 perWallet = 80e18; // <= 100 tokens
+        uint256 bag = perWallet * n;
+        _buyExactOut(alice, key, bag, 5 ether);
+
+        address[] memory ws = new address[](n);
+        for (uint256 i = 0; i < n; i++) {
+            ws[i] = makeAddr(string.concat("ds_", vm.toString(n), "_", vm.toString(i)));
+            vm.prank(alice);
+            token.transfer(ws[i], perWallet);
+        }
+        assertEq(token.balanceOf(alice), 0);
+
+        uint256 soldDay1;
+        uint256 exitDay;
+        for (uint256 day = 1; day <= 40; day++) {
+            uint256 left;
+            for (uint256 i = 0; i < n; i++) {
+                uint256 rem = token.pumpPaceRemaining(ws[i]);
+                if (rem > 0) {
+                    // Half the wallets sell through an intermediate router, half directly.
+                    if (i % 2 == 0) _sellViaInterRouter(ws[i], token, key, rem);
+                    else _sellExactIn(ws[i], token, key, rem);
+                }
+                left += token.balanceOf(ws[i]);
+            }
+            if (day == 1) soldDay1 = bag - left;
+            if (day == 29) assertGt(left, 0, "dust split cannot fully exit before day 30");
+            if (left == 0) {
+                exitDay = day;
+                break;
+            }
+            skip(24 hours);
+        }
+        console2.log("=== Dust split exit ===");
+        console2.log("wallets:", n);
+        console2.log("soldDay1:", soldDay1);
+        console2.log("bagDiv30:", bag / 30);
+        assertLe(soldDay1, bag / 30 + n, "day 1 sells at most ~1/30 of the bag");
+        assertGe(exitDay, 30, "dust split exits in ~30 days, never faster");
+        assertLe(exitDay, 31, "dust split exits in ~30 days");
+    }
+
+    function test_Regression_DustSplit_2Wallets() public {
+        _dustSplitExit(2);
+    }
+
+    function test_Regression_DustSplit_10Wallets() public {
+        _dustSplitExit(10);
+    }
+
+    function test_Regression_DustSplit_50Wallets() public {
+        _dustSplitExit(50);
+    }
+
+    /// @dev 1,000 wallets x 31 daily sells exceeds the per-test gas limit, so 200 wallets are used, and the
+    ///      schedule is shortened: missed days never stack, so selling on day 1 and again on day 29 leaves
+    ///      the same balance as selling every day. Day 29 must still hold tokens; then daily sells finish it.
+    function test_Regression_DustSplit_200Wallets() public {
+        uint256 n = 200;
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        uint256 perWallet = 80e18;
+        uint256 bag = perWallet * n;
+        _buyExactOut(alice, key, bag, 5 ether);
+        address[] memory ws = new address[](n);
+        for (uint256 i = 0; i < n; i++) {
+            ws[i] = makeAddr(string.concat("ds200_", vm.toString(i)));
+            vm.prank(alice);
+            token.transfer(ws[i], perWallet);
+        }
+
+        // Nobody can dump a dust wallet on day 1.
+        _expectSellRevert(ws[0], token, key, perWallet);
+        _expectSellRevert(ws[199], token, key, perWallet);
+
+        uint256 soldDay1 = _sellAllDust(ws, token, key);
+        skip(28 days); // now day 29
+        uint256 soldDay29 = _sellAllDust(ws, token, key);
+        uint256 left = _dustLeft(ws, token);
+
+        // Full daily exit of 200 wallets exceeds the per-test gas limit; the 2/10/50-wallet tests run it fully.
+        // Here: after day 29 the wallets still hold most of the bag, and each later day sells only ~1/30.
+        skip(24 hours); // day 30
+        uint256 soldDay30 = _sellAllDust(ws, token, key);
+        uint256 leftDay30 = _dustLeft(ws, token);
+
+        console2.log("=== Dust split exit: 200 wallets ===");
+        console2.log("soldDay1:", soldDay1);
+        console2.log("soldDay29:", soldDay29);
+        console2.log("leftAfterDay29:", left);
+        console2.log("bagDiv30:", bag / 30);
+        console2.log("soldDay30:", soldDay30);
+        console2.log("leftAfterDay30:", leftDay30);
+        assertLe(soldDay1, bag / 30 + n, "day 1 sells at most ~1/30 of the bag");
+        assertLe(soldDay30, bag / 30 + n, "day 30 sells at most ~1/30 of the bag");
+        assertGt(leftDay30, 0, "still not fully exited on day 30");
+        assertLe(soldDay29, bag / 30 + n, "missed days do not stack");
+        assertGt(left, 0, "200 dust wallets cannot fully exit before day 30");
+        assertGe(left, bag / 30, "about 28/30 of the bag is still held after day 29");
+    }
+
+    function _sellAllDust(address[] memory ws, PPPToken token, PoolKey memory key) internal returns (uint256 sold) {
+        for (uint256 i = 0; i < ws.length; i++) {
+            uint256 rem = token.pumpPaceRemaining(ws[i]);
+            if (rem > 0) {
+                _sellExactIn(ws[i], token, key, rem);
+                sold += rem;
+            }
+        }
+    }
+
+    function _dustLeft(address[] memory ws, PPPToken token) internal view returns (uint256 left) {
+        for (uint256 i = 0; i < ws.length; i++) {
+            left += token.balanceOf(ws[i]);
+        }
+    }
+
+    // Splitting into dust and re-merging into one wallet does not unlock a full exit either.
+    function test_Regression_DustSplit_ReMergeDoesNotUnlockFullExit() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000e18, 1 ether);
+        for (uint256 i = 0; i < 10; i++) {
+            vm.prank(alice);
+            token.transfer(bob, 80e18);
+        }
+        assertEq(token.balanceOf(bob), 800e18);
+        vm.prank(alice);
+        token.transfer(bob, 200e18);
+        assertLe(token.pumpPaceRemaining(bob), uint256(1_000e18) / 30 + 10, "re-merged bag still sells ~1/30 a day");
+    }
+
+    // =========================================================================
+    // Regression: honest leftover crumbs still exit in full
+    // =========================================================================
+
+    function test_Regression_OwnLeftoverCrumbs_StillFullExit() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 3_000e18, 2 ether);
+
+        // Alice sells her daily slice until only crumbs (<= 100) remain.
+        uint256 day;
+        while (token.balanceOf(alice) > 100e18 && day < 40) {
+            uint256 rem = token.pumpPaceRemaining(alice);
+            if (rem > token.balanceOf(alice) - 100e18) rem = token.balanceOf(alice) - 90e18;
+            _sellExactIn(alice, token, key, rem);
+            skip(24 hours);
+            day++;
+        }
+        uint256 crumbs = token.balanceOf(alice);
+        console2.log("=== Own leftover crumbs ===");
+        console2.log("crumbs:", crumbs);
+        console2.log("daysSold:", day);
+        assertLe(crumbs, 100e18);
+        assertGt(crumbs, 0);
+        (,,,,, bool dustOk) = token.getDailySellStatus(alice);
+        assertTrue(dustOk, "own tail crumbs keep the dust full exit");
+        assertEq(token.pumpPaceRemaining(alice), crumbs);
+        _sellExactIn(alice, token, key, crumbs);
+        assertEq(token.balanceOf(alice), 0, "crumbs sold in full");
+    }
+
+    function test_Regression_OwnLeftoverCrumbs_ViaRouter_StillFullExit() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 3_000e18, 2 ether);
+        for (uint256 d = 0; d < 29; d++) {
+            uint256 rem = token.pumpPaceRemaining(alice);
+            if (token.balanceOf(alice) - rem <= 100e18) break;
+            _sellViaInterRouter(alice, token, key, rem);
+            skip(24 hours);
+        }
+        // Sell down to crumbs through the router, never more than today's allowance.
+        uint256 bal = token.balanceOf(alice);
+        if (bal > 90e18) {
+            uint256 want = bal - 90e18;
+            uint256 allowed = token.pumpPaceRemaining(alice);
+            _sellViaInterRouter(alice, token, key, want < allowed ? want : allowed);
+        }
+        skip(24 hours);
+        bal = token.balanceOf(alice);
+        if (bal > 100e18) {
+            uint256 allowed2 = token.pumpPaceRemaining(alice);
+            uint256 want2 = bal - 90e18;
+            _sellViaInterRouter(alice, token, key, want2 < allowed2 ? want2 : allowed2);
+            skip(24 hours);
+        }
+        uint256 crumbs = token.balanceOf(alice);
+        assertLe(crumbs, 100e18);
+        assertEq(token.pumpPaceRemaining(alice), crumbs, "router seller keeps crumb exit");
+        _sellViaInterRouter(alice, token, key, crumbs);
+        assertEq(token.balanceOf(alice), 0, "crumbs sold in full via router");
+    }
+
+    function test_Regression_SmallBoughtBag_StillDustExits() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether);
+        _buyExactOut(bob, key, 60e18, 0.1 ether);
+        assertEq(token.pumpPaceRemaining(bob), 60e18, "a bag bought at <= 100 tokens still exits in full");
+        _sellExactIn(bob, token, key, 60e18);
+        assertEq(token.balanceOf(bob), 0);
+    }
+
+    // Crumbs that a holder moves to a fresh wallet are transfer-split dust: they sell at 1/30 a day.
+    function test_Regression_CrumbsMovedToFreshWallet_SellAtPace() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 3_000e18, 2 ether);
+        vm.prank(alice);
+        token.transfer(bob, 90e18);
+        assertLt(token.pumpPaceRemaining(bob), 90e18, "fresh wallet receiving crumbs cannot dump them");
+        _expectSellRevert(bob, token, key, 90e18);
     }
 }
