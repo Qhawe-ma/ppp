@@ -503,6 +503,7 @@ function Token({
             <button className="btn primary" disabled={disabled} onClick={submit}>
               {tx.status === "pending" ? "Waiting…" : actionLabel}
             </button>
+            <small>This is a PPP coin. You sell 1/30 of your bag a day, fully out in 30 days.</small>
             <TxLine tx={tx} />
           </section>
           <section className="panel stack">

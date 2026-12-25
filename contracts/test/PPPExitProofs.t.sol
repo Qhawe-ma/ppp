@@ -1,0 +1,540 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import {PoolKey} from "@uniswap/v4-core/types/PoolKey.sol";
+import {SwapParams} from "@uniswap/v4-core/types/PoolOperation.sol";
+import {TickMath} from "@uniswap/v4-core/libraries/TickMath.sol";
+import {console2} from "forge-std/console2.sol";
+
+import {PPPTestBase} from "./helpers/PPPTestBase.sol";
+import {PPPToken} from "../src/PPPToken.sol";
+import {IPPPHook} from "../src/interfaces/IPPPHook.sol";
+
+/// @title PPPExitProofsTest
+/// @notice Proof tests verifying the 3 user-requested PPP Exit (1/30 daily sell pace) properties
+///         against the real Robinhood Chain Mainnet (4663) Uniswap v4 PoolManager fork.
+contract PPPExitProofsTest is PPPTestBase {
+    function setUp() public {
+        _setUpForkAndProtocol();
+    }
+
+    function _buyExactOut(address user, PoolKey memory key, uint256 tokOut, uint256 maxEthIn) internal {
+        vm.deal(user, user.balance + maxEthIn);
+        vm.prank(user);
+        directRouter.swap{value: maxEthIn}(
+            key,
+            SwapParams({zeroForOne: true, amountSpecified: int256(tokOut), sqrtPriceLimitX96: TickMath.MIN_SQRT_PRICE + 1}),
+            user,
+            user
+        );
+    }
+
+    function _expectSellRevert(address user, PPPToken token, PoolKey memory key, uint256 amt) internal {
+        vm.startPrank(user);
+        token.approve(address(directRouter), amt);
+        vm.expectRevert();
+        directRouter.swap(
+            key,
+            SwapParams({zeroForOne: false, amountSpecified: -int256(amt), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            user,
+            user
+        );
+        vm.stopPrank();
+    }
+
+    // =========================================================================
+    // Proof 1: What can a wallet sell per day if it only received tokens by transfer?
+    // =========================================================================
+
+    function test_Proof1a_TransferOnlyReceiver_GetsProportionalPace_No48hLock() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+
+        uint256 buyAmt = 10_000_000e18;
+        uint256 sendAmt = 3_000_000e18; // 30%
+        _buyExactOut(alice, key, buyAmt, 5 ether);
+
+        uint256 alicePaceBefore = token.pumpPace(alice);
+        assertEq(alicePaceBefore, buyAmt / 30, "alice initial pace = buyAmt / 30");
+
+        vm.prank(alice);
+        token.transfer(bob, sendAmt);
+
+        uint256 expectedBobPace = (alicePaceBefore * sendAmt) / buyAmt;
+        uint256 bobPace = token.pumpPace(bob);
+        uint256 bobRem = token.pumpPaceRemaining(bob);
+        uint256 alicePaceAfter = token.pumpPace(alice);
+
+        console2.log("=== Proof 1a: Transfer-only receiver (30% of 10M buy) ===");
+        console2.log("alicePaceBefore:", alicePaceBefore);
+        console2.log("bobBalance:", token.balanceOf(bob));
+        console2.log("bobPace:", bobPace);
+        console2.log("bobRemainingToday:", bobRem);
+        console2.log("alicePaceAfter:", alicePaceAfter);
+
+        assertEq(bobPace, expectedBobPace, "bob receives exact proportional pace");
+        assertEq(bobRem, expectedBobPace, "bob can sell immediately (no 48h lock)");
+        assertEq(alicePaceAfter + bobPace, alicePaceBefore, "total pace conserved");
+
+        // Bob sells his full daily slice immediately, and 1 wei over reverts.
+        _sellExactIn(bob, token, key, bobRem);
+        _expectSellRevert(bob, token, key, 1);
+
+        // Mid-window transfer: Alice exhausts her daily sell quota first, then transfers 1M to Carol.
+        uint256 aliceRem = token.pumpPaceRemaining(alice);
+        _sellExactIn(alice, token, key, aliceRem);
+        uint256 aliceBalMid = token.balanceOf(alice);
+        uint256 aliceSoldMid = token.pumpPace(alice); // exhausted
+        assertEq(token.pumpPaceRemaining(alice), 0, "alice exhausted today");
+
+        uint256 sendToCarol = 1_000_000e18;
+        vm.prank(alice);
+        token.transfer(carol, sendToCarol);
+
+        (, uint256 cPace, uint256 cSold, uint256 cRem,,) = token.getDailySellStatus(carol);
+        uint256 expectedCSoldCeil = (aliceSoldMid * sendToCarol + aliceBalMid - 1) / aliceBalMid;
+        console2.log("=== Proof 1a (mid-window): Transfer after sender sold today ===");
+        console2.log("carolPace:", cPace);
+        console2.log("carolSoldInherited:", cSold);
+        console2.log("carolRemainingTodayBeforeReset:", cRem);
+
+        assertEq(cSold, expectedCSoldCeil, "carol inherits proportional soldInWindow (rounded up)");
+        assertEq(cRem, 0, "carol cannot bypass sender's exhausted 24h window");
+        _expectSellRevert(carol, token, key, 1);
+
+        skip(24 hours);
+        uint256 cRemAfter = token.pumpPaceRemaining(carol);
+        console2.log("carolRemainingAfter24h:", cRemAfter);
+        assertEq(cRemAfter, cPace, "after 24h carol can sell her inherited pace");
+        _sellExactIn(carol, token, key, cRemAfter);
+    }
+
+    function test_Proof1b_TransferFromZeroPaceHolder() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        // Seed ETH liquidity on the single-sided pool so sells actually invoke token transferFrom.
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether);
+
+        // Create a holder with balance > 0 and pumpPace == 0 (e.g. exempt mint/transfer/state edge).
+        address zeroHolder = makeAddr("zeroHolder");
+        deal(address(token), zeroHolder, 10_050e18);
+        assertEq(token.pumpPace(zeroHolder), 0, "zeroHolder starts with 0 pace");
+
+        // Transfer > DUST_THRESHOLD (10_000e18) to bob.
+        vm.prank(zeroHolder);
+        token.transfer(bob, 10_000e18);
+
+        // Transfer <= DUST_THRESHOLD (50e18) to carol.
+        vm.prank(zeroHolder);
+        token.transfer(carol, 50e18);
+
+        console2.log("=== Proof 1b: Transfer from zero-pace holder ===");
+        console2.log("bobBalance:", token.balanceOf(bob));
+        console2.log("bobPace:", token.pumpPace(bob));
+        console2.log("bobRemainingToday:", token.pumpPaceRemaining(bob));
+        console2.log("carolBalance:", token.balanceOf(carol));
+        console2.log("carolPace:", token.pumpPace(carol));
+        console2.log("carolRemainingToday:", token.pumpPaceRemaining(carol));
+
+        assertEq(token.pumpPace(bob), 0, "receiver of >100 tokens from 0-pace holder gets 0 pace");
+        assertEq(token.pumpPaceRemaining(bob), 0, "receiver of >100 tokens from 0-pace holder can sell 0/day");
+        vm.startPrank(bob);
+        token.approve(address(directRouter), 1e18);
+        vm.expectRevert(abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, bob, 1e18, 0));
+        directRouter.swap(
+            key,
+            SwapParams({zeroForOne: false, amountSpecified: -int256(1e18), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            bob,
+            bob
+        );
+        vm.stopPrank();
+
+        // Dust exit still allows <= 100 tokens to exit immediately.
+        assertEq(token.pumpPace(carol), 0);
+        assertEq(token.pumpPaceRemaining(carol), 50e18, "dust exit unlocks <=100 tokens");
+        _sellExactIn(carol, token, key, 50e18);
+        assertEq(token.balanceOf(carol), 0, "carol exited 50 dust tokens immediately");
+
+        // Also check what happens if Bob (10,000 zero-pace tokens) buys 10,000 fresh tokens from pool.
+        // Because recvPace == 0 and recvBal > DUST_THRESHOLD, _mergeWeightedDaysLeft returns 0.
+        _buyExactOut(bob, key, 10_000e18, 1 ether);
+        console2.log("bobBalanceAfterFreshBuy:", token.balanceOf(bob));
+        console2.log("bobPaceAfterFreshBuy:", token.pumpPace(bob));
+        assertEq(token.pumpPace(bob), 0, "zero-pace holder > dust keeps 0 pace even after buying");
+    }
+
+    // =========================================================================
+    // Proof 2: Buy, transfer out, buy again — can daily limit beat 1/30 of total held?
+    // =========================================================================
+
+    function test_Proof2_BuyTransferOutBuyAgain() public {
+        uint256 lot = 10_000_000e18;
+
+        // Control: single wallet buys 20M directly.
+        {
+            (PPPToken tokC, PoolKey memory keyC,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            _buyExactOut(carol, keyC, lot * 2, 10 ether);
+            uint256 controlPace = tokC.pumpPace(carol);
+            console2.log("=== Proof 2 Control: Single wallet buys 20M ===");
+            console2.log("controlPace:", controlPace);
+            assertEq(controlPace, (lot * 2) / 30);
+
+            // 2a: Buy 10M, transfer ALL 10M to Bob, buy 10M again in Alice.
+            (PPPToken tokA, PoolKey memory keyA,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            _buyExactOut(alice, keyA, lot, 5 ether);
+            vm.prank(alice);
+            tokA.transfer(bob, lot);
+            _buyExactOut(alice, keyA, lot, 5 ether);
+
+            uint256 sumBalA = tokA.balanceOf(alice) + tokA.balanceOf(bob);
+            uint256 sumPaceA = tokA.pumpPace(alice) + tokA.pumpPace(bob);
+            console2.log("=== Proof 2a: Buy 10M, transfer 10M out, buy 10M again ===");
+            console2.log("sumBal:", sumBalA);
+            console2.log("sumPace:", sumPaceA);
+            console2.log("sumBalDiv30:", sumBalA / 30);
+            assertEq(sumBalA, lot * 2);
+            assertLe(sumPaceA, sumBalA / 30, "cannot beat 1/30 of held balance");
+            assertEq(sumPaceA, controlPace, "exact match to single wallet buying 20M");
+        }
+
+        // 2b: Buy 10M, transfer 9,999,950 (leaving 50e18 dust), buy 10M again.
+        {
+            (PPPToken tokB, PoolKey memory keyB,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            _buyExactOut(alice, keyB, lot, 5 ether);
+            vm.prank(alice);
+            tokB.transfer(bob, lot - 50e18);
+            _buyExactOut(alice, keyB, lot, 5 ether);
+
+            uint256 sumBalB = tokB.balanceOf(alice) + tokB.balanceOf(bob);
+            uint256 sumPaceB = tokB.pumpPace(alice) + tokB.pumpPace(bob);
+            console2.log("=== Proof 2b: Buy 10M, transfer 9,999,950 out (leave 50 dust), buy 10M again ===");
+            console2.log("alicePace:", tokB.pumpPace(alice));
+            console2.log("bobPace:", tokB.pumpPace(bob));
+            console2.log("sumPace:", sumPaceB);
+            console2.log("sumBalDiv30:", sumBalB / 30);
+            assertLe(sumPaceB, sumBalB / 30, "cannot beat 1/30 of held balance with dust remainder");
+        }
+
+        // 2c: Buy 10M, transfer 5M out, buy 10M again.
+        {
+            (PPPToken tokC2, PoolKey memory keyC2,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            _buyExactOut(alice, keyC2, lot, 5 ether);
+            vm.prank(alice);
+            tokC2.transfer(bob, lot / 2);
+            _buyExactOut(alice, keyC2, lot, 5 ether);
+
+            uint256 sumBalC2 = tokC2.balanceOf(alice) + tokC2.balanceOf(bob);
+            uint256 sumPaceC2 = tokC2.pumpPace(alice) + tokC2.pumpPace(bob);
+            console2.log("=== Proof 2c: Buy 10M, transfer 5M out, buy 10M again ===");
+            console2.log("alicePace:", tokC2.pumpPace(alice));
+            console2.log("bobPace:", tokC2.pumpPace(bob));
+            console2.log("sumPace:", sumPaceC2);
+            console2.log("sumBalDiv30:", sumBalC2 / 30);
+            assertLe(sumPaceC2, sumBalC2 / 30, "cannot beat 1/30 of held balance with 50% transfer");
+        }
+
+        // 2d: Same-day sell + transfer out + buy again (mid-window).
+        {
+            uint256 smallLot = 3_000_000e18; // pace = 100_000e18
+            (PPPToken tokD, PoolKey memory keyD,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            _buyExactOut(alice, keyD, smallLot, 2 ether);
+            uint256 firstSell = tokD.pumpPaceRemaining(alice);
+            _sellExactIn(alice, tokD, keyD, firstSell);
+            uint256 aliceBalD = tokD.balanceOf(alice);
+            vm.prank(alice);
+            tokD.transfer(bob, aliceBalD);
+            _buyExactOut(alice, keyD, smallLot, 2 ether);
+
+            uint256 aliceRem = tokD.pumpPaceRemaining(alice);
+            uint256 bobRem = tokD.pumpPaceRemaining(bob);
+            uint256 totalSoldDay1 = firstSell + aliceRem + bobRem;
+            uint256 sumBalD = tokD.balanceOf(alice) + tokD.balanceOf(bob);
+            uint256 sumPaceD = tokD.pumpPace(alice) + tokD.pumpPace(bob);
+
+            // Single-wallet comparison: Carol buys 3M, sells 100K, buys 3M into same wallet.
+            (PPPToken tokCtrl, PoolKey memory keyCtrl,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            _buyExactOut(carol, keyCtrl, smallLot, 2 ether);
+            uint256 ctrlFirstSell = tokCtrl.pumpPaceRemaining(carol);
+            _sellExactIn(carol, tokCtrl, keyCtrl, ctrlFirstSell);
+            _buyExactOut(carol, keyCtrl, smallLot, 2 ether);
+            uint256 ctrlTotalDay1 = ctrlFirstSell + tokCtrl.pumpPaceRemaining(carol);
+
+            console2.log("=== Proof 2d: Buy 3M, sell 100K on Day 1, transfer 2.9M out, buy 3M again ===");
+            console2.log("splitTotalSoldDay1:", totalSoldDay1);
+            console2.log("singleWalletTotalDay1:", ctrlTotalDay1);
+            console2.log("totalBoughtDiv30:", (smallLot * 2) / 30);
+            console2.log("splitSumPace:", sumPaceD);
+            console2.log("heldBalDiv30:", sumBalD / 30);
+
+            assertEq(totalSoldDay1, (smallLot * 2) / 30, "day-1 total sold equals (total bought)/30");
+            assertEq(sumPaceD, (smallLot * 2) / 30, "split pace equals (total bought)/30, NOT more than initial purchase pace");
+            assertGe(totalSoldDay1, ctrlTotalDay1, "single wallet is slightly lower due to 29d+30d harmonic merge");
+        }
+
+        // 2e: Aged bag (waited 15 days selling 100K/day), transfer out, buy 3M fresh.
+        // Shows honest nuance: separating an already-aged 1.5M lot (15d left) from a fresh 3M lot (30d left)
+        // preserves sum of paces (200K/day) vs single-wallet merged pace (180K/day) and vs current held/30 (150K/day).
+        {
+            uint256 smallLot = 3_000_000e18; // pace = 100_000e18
+            (PPPToken tokE, PoolKey memory keyE,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            (PPPToken tokECtrl, PoolKey memory keyECtrl,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+            _buyExactOut(alice, keyE, smallLot, 2 ether);
+            _buyExactOut(carol, keyECtrl, smallLot, 2 ether);
+            for (uint256 d = 1; d <= 15; d++) {
+                _sellExactIn(alice, tokE, keyE, tokE.pumpPaceRemaining(alice));
+                _sellExactIn(carol, tokECtrl, keyECtrl, tokECtrl.pumpPaceRemaining(carol));
+                skip(24 hours);
+            }
+            uint256 agedBal = tokE.balanceOf(alice);
+            uint256 agedPace = tokE.pumpPace(alice);
+            vm.prank(alice);
+            tokE.transfer(bob, agedBal);
+            _buyExactOut(alice, keyE, smallLot, 2 ether);
+
+            uint256 sumBalE = tokE.balanceOf(alice) + tokE.balanceOf(bob);
+            uint256 sumPaceE = tokE.pumpPace(alice) + tokE.pumpPace(bob);
+
+            // Single-wallet comparison: Carol buys 3M, sells 15 days, buys 3M in same wallet.
+            _buyExactOut(carol, keyECtrl, smallLot, 2 ether);
+            uint256 ctrlPaceE = tokECtrl.pumpPace(carol);
+
+            console2.log("=== Proof 2e: Aged bag (15d sold) + transfer out + fresh 3M buy ===");
+            console2.log("agedBal:", agedBal);
+            console2.log("agedPace:", agedPace);
+            console2.log("splitSumBal:", sumBalE);
+            console2.log("splitSumPace:", sumPaceE);
+            console2.log("singleWalletMergedPace:", ctrlPaceE);
+            console2.log("currentHeldDiv30:", sumBalE / 30);
+
+            assertEq(agedBal, 1_500_000e18);
+            assertEq(sumPaceE, agedPace + (smallLot / 30), "sumPace equals agedPace + freshPace (no free pace minted)");
+            assertGt(sumPaceE, ctrlPaceE, "honest nuance: split avoids 15d+30d harmonic merge");
+            assertGt(sumPaceE, sumBalE / 30, "honest nuance: aged bag already burned 15 days of its 30-day clock");
+        }
+    }
+
+    // =========================================================================
+    // Proof 3: Splitting across N new wallets (2, 10, 50) never exits faster than 30 days
+    // =========================================================================
+
+    function _simulateSplitExit(uint256 totalBag, uint256 numWallets) internal {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, totalBag, 10 ether);
+
+        uint256 perWallet = totalBag / numWallets;
+        address[] memory wallets = new address[](numWallets);
+        uint256 sumPace;
+
+        for (uint256 i = 0; i < numWallets; i++) {
+            wallets[i] = makeAddr(string.concat("p3_n", vm.toString(numWallets), "_", vm.toString(i)));
+            vm.prank(alice);
+            token.transfer(wallets[i], perWallet);
+            sumPace += token.pumpPace(wallets[i]);
+        }
+
+        // Send any remainder wei (0 for divisible amounts) to wallet 0.
+        uint256 aliceLeft = token.balanceOf(alice);
+        if (aliceLeft > 0) {
+            vm.prank(alice);
+            token.transfer(wallets[0], aliceLeft);
+            sumPace = 0;
+            for (uint256 i = 0; i < numWallets; i++) {
+                sumPace += token.pumpPace(wallets[i]);
+            }
+        }
+
+        assertEq(token.balanceOf(alice), 0);
+        assertLe(sumPace, totalBag / 30, "split sumPace never exceeds totalBag / 30");
+
+        uint256 day1Sold;
+        uint256 cumSold;
+        uint256 exitDay;
+        uint256 day29Remaining;
+
+        for (uint256 day = 1; day <= 35; day++) {
+            uint256 soldToday;
+            uint256 remBal;
+
+            for (uint256 i = 0; i < numWallets; i++) {
+                uint256 remToday = token.pumpPaceRemaining(wallets[i]);
+                if (remToday > 0) {
+                    _sellExactIn(wallets[i], token, key, remToday);
+                    soldToday += remToday;
+                }
+                remBal += token.balanceOf(wallets[i]);
+            }
+
+            if (day == 1) day1Sold = soldToday;
+            cumSold += soldToday;
+
+            if (day == 29) {
+                day29Remaining = remBal;
+                assertGt(remBal, 0, "cannot fully exit before day 30");
+                // Confirm quota exhausted for day 29
+                _expectSellRevert(wallets[0], token, key, 1);
+            }
+
+            if (remBal == 0 && exitDay == 0) {
+                exitDay = day;
+                break;
+            }
+
+            skip(24 hours);
+        }
+
+        console2.log("=== Proof 3: Split exit across N wallets ===");
+        console2.log("numWallets:", numWallets);
+        console2.log("perWallet:", perWallet);
+        console2.log("sumPace:", sumPace);
+        console2.log("day1Sold:", day1Sold);
+        console2.log("day29Remaining:", day29Remaining);
+        console2.log("cumSoldTotal:", cumSold);
+        console2.log("exitDay:", exitDay);
+
+        assertEq(cumSold, totalBag, "all tokens eventually exited");
+        assertGe(exitDay, 30, "full exit takes >= 30 days");
+    }
+
+    function test_Proof3a_SplitAcross2Wallets() public {
+        _simulateSplitExit(30_000_000e18, 2);
+    }
+
+    function test_Proof3b_SplitAcross10Wallets() public {
+        _simulateSplitExit(30_000_000e18, 10);
+    }
+
+    function test_Proof3c_SplitAcross50Wallets() public {
+        _simulateSplitExit(30_000_000e18, 50);
+    }
+
+    function test_Proof3d_SplitAndReMergeIntoOneWallet() public {
+        uint256 totalBag = 30_000_000e18;
+        uint256 n = 10;
+        uint256 perWallet = totalBag / n;
+
+        // Launch both pools before advancing time so Chainlink ETH/USD stays fresh.
+        (PPPToken tokenFresh, PoolKey memory keyFresh,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        (PPPToken tokenAsym, PoolKey memory keyAsym,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+
+        // Immediate split -> re-merge (zero days elapsed).
+        {
+            PPPToken token = tokenFresh;
+            PoolKey memory key = keyFresh;
+            _buyExactOut(alice, key, totalBag, 10 ether);
+            address merged = makeAddr("remerged");
+
+            address[] memory wallets = new address[](n);
+            for (uint256 i = 0; i < n; i++) {
+                wallets[i] = makeAddr(string.concat("rm_", vm.toString(i)));
+                vm.prank(alice);
+                token.transfer(wallets[i], perWallet);
+            }
+            for (uint256 i = 0; i < n; i++) {
+                uint256 wb = token.balanceOf(wallets[i]);
+                vm.prank(wallets[i]);
+                token.transfer(merged, wb);
+            }
+
+            uint256 mergedPace = token.pumpPace(merged);
+            uint256 exitDay;
+            uint256 day29Rem;
+            for (uint256 day = 1; day <= 35; day++) {
+                uint256 remToday = token.pumpPaceRemaining(merged);
+                if (remToday > 0) _sellExactIn(merged, token, key, remToday);
+                uint256 remBal = token.balanceOf(merged);
+                if (day == 29) {
+                    day29Rem = remBal;
+                    assertGt(remBal, 0, "re-merged cannot exit before day 30");
+                }
+                if (remBal == 0) {
+                    exitDay = day;
+                    break;
+                }
+                skip(24 hours);
+            }
+
+            console2.log("=== Proof 3d (fresh): Split 30M into 10, re-merge into 1 ===");
+            console2.log("mergedPace:", mergedPace);
+            console2.log("day29Remaining:", day29Rem);
+            console2.log("exitDay:", exitDay);
+
+            assertLe(mergedPace, totalBag / 30);
+            assertGe(exitDay, 30);
+        }
+
+        // Asymmetric re-merge: 5 wallets sell 5 days (2.5M each, 25d left), 5 wallets hold untouched (3M each, 30d left).
+        {
+            PPPToken token = tokenAsym;
+            PoolKey memory key = keyAsym;
+            _buyExactOut(alice, key, totalBag, 10 ether);
+            address asymMerged = makeAddr("asymMerged");
+
+            address[] memory wallets = new address[](n);
+            for (uint256 i = 0; i < n; i++) {
+                wallets[i] = makeAddr(string.concat("arm_", vm.toString(i)));
+                vm.prank(alice);
+                token.transfer(wallets[i], perWallet);
+            }
+            for (uint256 d = 1; d <= 5; d++) {
+                for (uint256 i = 0; i < 5; i++) {
+                    _sellExactIn(wallets[i], token, key, token.pumpPaceRemaining(wallets[i]));
+                }
+                skip(24 hours);
+            }
+            uint256 sumPreMergeBal;
+            uint256 sumPreMergePace;
+            for (uint256 i = 0; i < n; i++) {
+                uint256 b = token.balanceOf(wallets[i]);
+                sumPreMergeBal += b;
+                sumPreMergePace += token.pumpPace(wallets[i]);
+                vm.prank(wallets[i]);
+                token.transfer(asymMerged, b);
+            }
+
+            uint256 asymPace = token.pumpPace(asymMerged);
+            uint256 asymDaysLeft = token.pumpPaceDaysLeft(asymMerged);
+            uint256 exitDay;
+            for (uint256 day = 1; day <= 35; day++) {
+                uint256 remToday = token.pumpPaceRemaining(asymMerged);
+                if (remToday > 0) _sellExactIn(asymMerged, token, key, remToday);
+                if (token.balanceOf(asymMerged) == 0) {
+                    exitDay = day;
+                    break;
+                }
+                skip(24 hours);
+            }
+
+            console2.log("=== Proof 3d (asymmetric): 5 wallets aged 5d + 5 fresh, re-merged ===");
+            console2.log("sumPreMergeBal:", sumPreMergeBal);
+            console2.log("sumPreMergePace:", sumPreMergePace);
+            console2.log("asymMergedPace:", asymPace);
+            console2.log("asymDaysLeft:", asymDaysLeft);
+            console2.log("exitDayAfterMerge:", exitDay);
+
+            assertLe(asymPace, sumPreMergePace, "harmonic merge never exceeds sum of pre-merge paces");
+            assertLe(asymPace, totalBag / 30, "never exceeds original 1M/day pace");
+            assertGe(exitDay, 28, "takes >= 28 days (balance-weighted ~27.73 days)");
+        }
+    }
+
+    function test_Proof3e_DustThresholdBoundary() public {
+        // Honest edge case: splitting a tiny 4,000-token bag into 50 wallets of 80 tokens each
+        // puts every wallet <= DUST_THRESHOLD (100e18), so all 50 exit on Day 1.
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        uint256 tinyBag = 4_000e18;
+        uint256 n = 50;
+        _buyExactOut(alice, key, tinyBag, 1 ether);
+
+        uint256 soldDay1;
+        for (uint256 i = 0; i < n; i++) {
+            address w = makeAddr(string.concat("dust_", vm.toString(i)));
+            vm.prank(alice);
+            token.transfer(w, tinyBag / n);
+            uint256 rem = token.pumpPaceRemaining(w);
+            _sellExactIn(w, token, key, rem);
+            soldDay1 += rem;
+        }
+        console2.log("=== Proof 3e (honest dust boundary): 4,000 tokens split 50x80 ===");
+        console2.log("soldDay1:", soldDay1);
+        console2.log("aliceRemaining:", token.balanceOf(alice));
+        assertEq(soldDay1, tinyBag, "all 50 dust wallets exited 100% on day 1");
+    }
+}
