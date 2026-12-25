@@ -1171,6 +1171,10 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
 
       <section className="howCard">
         <h2>Pump Pace</h2>
+        <p className="howDca">
+          Pump Pace is a built-in DCA out. You sell a bit every day and exit the coin over 30 days without dumping the
+          chart, so nobody nukes the price on everyone else.
+        </p>
         <p>
           Everyone can sell 1/30 of their bag every 24 hours. Big bag or small, you're fully out in 30 days. If you buy a coin, you're in it for the ride.
         </p>
@@ -1250,6 +1254,7 @@ export default function App() {
   const [walletErr, setWalletErr] = useState("");
   const { coins, ethUsd, isLoading, error } = useCoins();
   const [headerHidden, setHeaderHidden] = useState(false);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
 
   useEffect(() => {
     const change = () => {
@@ -1262,18 +1267,32 @@ export default function App() {
   }, []);
   useEffect(() => {
     let last = window.scrollY;
+    let anchor = last; // where the current scroll direction started
+    let dir = 0;
     let ticking = false;
     const onScroll = () => {
       if (ticking) return;
       ticking = true;
       requestAnimationFrame(() => {
-        const y = window.scrollY;
-        const mobile = window.matchMedia("(max-width: 768px)").matches;
-        if (!mobile || y <= 48) setHeaderHidden(false);
-        else if (y > last + 4) setHeaderHidden(true);
-        else if (y < last - 4) setHeaderHidden(false);
-        last = y;
         ticking = false;
+        const y = Math.max(0, window.scrollY);
+        setHeaderScrolled(y > 4);
+        const mobile = window.matchMedia("(max-width: 768px)").matches;
+        if (!mobile || y <= 56) {
+          setHeaderHidden(false);
+          last = anchor = y;
+          dir = 0;
+          return;
+        }
+        const d = y > last ? 1 : y < last ? -1 : 0;
+        if (d !== 0 && d !== dir) {
+          dir = d;
+          anchor = last;
+        }
+        // Small threshold so tiny jitters don't flip the bar.
+        if (dir === 1 && y - anchor > 12) setHeaderHidden(true);
+        else if (dir === -1 && anchor - y > 8) setHeaderHidden(false);
+        last = y;
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -1338,7 +1357,7 @@ export default function App() {
 
   return (
     <div className="appShell">
-      <header className={headerHidden ? "headerHidden" : undefined}>
+      <header className={[headerHidden ? "headerHidden" : "", headerScrolled ? "headerScrolled" : ""].join(" ").trim() || undefined}>
         <div className="wrap nav">
           <a href="#explore" className="brand">
             <img src="/ppp-logo.png" alt="PPP" className="brandLogo" width={36} height={36} />
@@ -1347,7 +1366,16 @@ export default function App() {
           <HeaderNav className="navCapsule" active={active} items={navItems} />
           <button className="btn primary wallet" onClick={connect} disabled={walletAuth.privyEnabled && !walletAuth.ready}>
             <Wallet size={16} />
-            {isConnected && address ? shortAddr(address) : "Connect wallet"}
+            {isConnected && address ? (
+              <>
+                <span className="walletAddr">{shortAddr(address)}</span>
+                <span className={"walletChain" + (chainId === 4663 ? "" : " wrong")}>
+                  {chainId === 4663 ? "Robinhood" : "Wrong chain"}
+                </span>
+              </>
+            ) : (
+              "Connect wallet"
+            )}
           </button>
         </div>
       </header>

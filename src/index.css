@@ -3140,3 +3140,92 @@ dialog::backdrop {
     transition: none;
   }
 }
+
+/* How it works: DCA line */
+.howCard p.howDca {
+  margin: 0 0 10px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Header wallet chip: address + chain */
+header .wallet .walletAddr {
+  font-variant-numeric: tabular-nums;
+}
+header .wallet .walletChain {
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(10, 12, 11, 0.1);
+  font-size: 11px;
+  font-weight: 600;
+}
+header .wallet .walletChain.wrong {
+  background: #fff;
+  color: #c2410c;
+}
+
+/* Mobile header: frosted iOS-style bar, smooth hide on scroll */
+@media (max-width: 768px) {
+  .appShell > header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    background: rgba(247, 248, 246, 0.72);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid transparent;
+    transform: translate3d(0, 0, 0);
+    transition:
+      transform 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+      border-color 0.2s ease,
+      background-color 0.2s ease;
+    will-change: transform;
+  }
+  .appShell > header.headerScrolled {
+    background: rgba(247, 248, 246, 0.8);
+    border-bottom-color: rgba(10, 14, 12, 0.1);
+  }
+  .appShell > header.headerHidden {
+    transform: translate3d(0, -100%, 0);
+  }
+  .appShell > header .nav {
+    height: 56px;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+  }
+  .appShell > header .navCapsule {
+    display: none;
+  }
+  .appShell > header .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 19px;
+    line-height: 1;
+  }
+  .appShell > header .brandLogo {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    padding: 4px;
+  }
+  .appShell > header .wallet {
+    justify-self: end;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .appShell {
+    padding-top: calc(56px + env(safe-area-inset-top, 0px));
+  }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .appShell > header {
+    transition: none;
+  }
+}

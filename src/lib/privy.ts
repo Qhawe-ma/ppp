@@ -9,12 +9,14 @@ export const PRIVY_ENABLED = PRIVY_APP_ID.length > 0;
 export const privyConfig: PrivyClientConfig = {
   defaultChain: robinhoodChain,
   supportedChains: [robinhoodChain],
-  loginMethods: ["wallet", "email", "passkey"],
+  loginMethods: ["wallet", "email"],
   appearance: {
-    theme: "dark",
+    theme: "light",
     accentColor: "#CCFF00",
     logo: "/ppp-logo.png",
     showWalletLoginFirst: true,
+    // Rabby has no list entry any more; it shows up through detected wallets.
+    walletList: ["detected_ethereum_wallets", "metamask", "coinbase_wallet", "wallet_connect"],
     walletChainType: "ethereum-only",
     landingHeader: "Connect to PPP",
   },
