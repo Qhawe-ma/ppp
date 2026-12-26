@@ -5,7 +5,7 @@
 > | Rule | Hardened v2 value |
 > | :--- | :--- |
 > | **PPP Exit** | Every holder can sell **1/30 of their bag per 24h** (`PACE_DAYS = 30`). Every bag, any size, is fully out in **30 days**. **No token cap** (the old `min(10%, 200,000)` cap and `HARD_CAP` / `CAP_BPS` / `PACE_CAP` are removed). The 24h window starts at the first sell and resets 24h later |
-> | **Dust exit** | Total balance `<= 100` tokens (`DUST_THRESHOLD = 100e18`) may sell 100% of its balance in one swap, outside PPP Exit |
+> | **Dust exit** | **Removed.** There is no 100-token dust exemption and `DUST_THRESHOLD` no longer exists. Every balance sells at its PPP Exit pace. A wallet with balance > 0 and pace 0 starts a fresh 30-day exit on receive, buy or first sell, with a 1-wei minimum pace so tiny balances can still sell |
 > | **Sell speed travels with coins** | Wallet-to-wallet transfers are never blocked. A transfer moves a proportional share of the sender's PPP Exit and current-window sells to the receiver. The receiver merges by balance-weighted days left, so total speed never grows and splitting wallets does not speed up the exit. Received coins sell right away at the inherited pace. **The 48h transfer-in lock is removed** (`TRANSFER_LOCK_DURATION`, `eligibleBalance`, `lockedTransferInBalance` no longer exist) |
 > | **Creator tax** | Optional, immutable, `0%–3%` (`MAX_CREATOR_TAX_BPS = 300`). Max total swap fee `4%` (`3%` creator + `1%` PPP) |
 > | **1% PPP fee split** | `50%` Protocol Treasury / `30%` `$PPP` Buy & Burn pot / `20%` 24h Community Pump pot (`PPPFeeVault`) |
@@ -85,7 +85,7 @@ Every token launches **directly into a Uniswap v4 pool** at a **$4,500 starting 
 | **Creator Tax Destination** | `Creator` OR `Holders` | Chosen at launch, **immutable forever** |
 | **PPP Exit** (was Daily Sell Limit) | `1/30 of the bag per 24h`, no cap | Every bag exits in 30 days; speed travels with transferred coins |
 | **Minimum Sell** | None | Multiple partial sells allowed up to `windowCap` |
-| **Dust Exit** | `<= 100 tokens` (`100 * 1e18`) | Wallet with balance `<= 100` tokens may sell `100%` in one swap |
+| **Dust Exit** | Removed | No balance-based exemption; every balance sells at its PPP Exit pace |
 | **Surprise / Surge / Decaying Fees** | **NONE** | Strictly forbidden |
 | **Pool-Level Sell Block** | **NONE** | Strictly forbidden |
 
@@ -120,7 +120,7 @@ In Uniswap v4, native ETH is `Currency.wrap(address(0))`, so **`currency0 = ETH`
 
 ## 5. Anti-Dump Engine & Anti-Bypass Guardrails (Clean v3 `PoolManager` Model)
 
-> **Superseded by PPP Exit (see the current-rules table at the top).** Section 5 below describes the old `min(10%, 200k)` daily cap and 48h transfer-in lock. PPP Exit today: buying `X` from `PoolManager` adds `X / 30` pace; selling keeps pace constant; wallet-to-wallet transfers move pace and window sells proportionally and the receiver merges by balance-weighted days left; routers pass pace through in the same transaction and end at 0; `DEAD` and the zero address get no pace from fee burns; dust exit at `<= 100` tokens. Views: `pumpPace`, `pumpPaceRemaining`, `pumpPaceDaysLeft`, `windowResetAt`, and `getDailySellStatus` (6-tuple: totalBalance, userPumpPace, soldInWindow, remainingToday, windowResetAt, dustExitAvailable).
+> **Superseded by PPP Exit (see the current-rules table at the top).** Section 5 below describes the old `min(10%, 200k)` daily cap and 48h transfer-in lock. PPP Exit today: buying `X` from `PoolManager` adds `X / 30` pace; selling keeps pace constant; wallet-to-wallet transfers move pace and window sells proportionally and the receiver merges by balance-weighted days left; routers pass pace through in the same transaction and end at 0; `DEAD` and the zero address get no pace from fee burns; no dust exemption (the old `<= 100` token dust exit is removed). Views: `pumpPace`, `pumpPaceRemaining`, `pumpPaceDaysLeft`, `windowResetAt`, and `getDailySellStatus` (6-tuple: totalBalance, userPumpPace, soldInWindow, remainingToday, windowResetAt, dustExitAvailable).
 
 ### 5.1 Why Classification Uses `PoolManager` Directly (Not a Hook Flag)
 In Uniswap v4 flash accounting, `beforeSwap` and `afterSwap` run inside `PoolManager.swap()` using virtual deltas, while ERC-20 `settle`/`take` transfers typically execute after `swap()` returns inside the router's `unlockCallback()` (confirm exact ordering in the Phase 1 fork spike).

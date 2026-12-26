@@ -10,7 +10,7 @@ import {PPPToken} from "../../src/PPPToken.sol";
 import {IPPPHook} from "../../src/interfaces/IPPPHook.sol";
 
 /// @notice Explicit coverage for the Pump Pace parameters:
-///         Pump Pace: everyone DCAs out over 30 days (bag / 30, no hard cap), 100-token dust exit, no 48h lock.
+///         Pump Pace: everyone DCAs out over 30 days (bag / 30, no hard cap), no dust exemption, no 48h lock.
 contract PPPAntiDumpParamsTest is PPPTestBase {
     function setUp() public {
         _setUpForkAndProtocol();
@@ -54,7 +54,6 @@ contract PPPAntiDumpParamsTest is PPPTestBase {
     function test_Constants_PumpPace() public {
         (PPPToken token,,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         assertEq(token.PACE_DAYS(), 30, "1/30 per day");
-        assertEq(token.DUST_THRESHOLD(), 100e18);
         assertEq(token.DAILY_WINDOW(), 24 hours, "sell window stays rolling 24h");
     }
 
@@ -129,17 +128,33 @@ contract PPPAntiDumpParamsTest is PPPTestBase {
         _sellExactIn(alice, token, key, pace);
     }
 
-    function test_DustExit_Exactly100_SellsEverything() public {
+    // No dust exemption: a small bought bag sells at 1/30 a day like any other bag.
+    function _sellOutDaily(PPPToken token, PoolKey memory key, address user) internal returns (uint256 exitDay) {
+        for (uint256 day = 1; day <= 200; day++) {
+            uint256 rem = token.pumpPaceRemaining(user);
+            uint256 bal = token.balanceOf(user);
+            if (rem > 0) _sellExactIn(user, token, key, rem < bal ? rem : bal);
+            if (token.balanceOf(user) == 0) return day;
+            skip(24 hours);
+        }
+        revert("not exited");
+    }
+
+    function test_NoDustExit_Exactly100_SellsOneThirtieth() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, 100e18, 0.01 ether);
 
         (,,, bool dust) = _status(token, alice);
-        assertTrue(dust);
-        assertEq(token.pumpPaceRemaining(alice), 100e18);
-
-        _sellExactIn(alice, token, key, 100e18);
+        assertFalse(dust, "dust flag is always false");
+        uint256 pace = uint256(100e18) / 30;
+        assertEq(token.pumpPaceRemaining(alice), pace);
+        _expectSellRevert(
+            alice, token, key, 100e18, abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, alice, 100e18, pace)
+        );
+        uint256 exitDay = _sellOutDaily(token, key, alice);
         assertEq(token.balanceOf(alice), 0);
-        assertEq(token.pumpPace(alice), 0);
+        assertGe(exitDay, 30);
+        assertLe(exitDay, 31);
     }
 
     function test_DustExit_Above100_EnforcesPumpPace() public {
@@ -160,16 +175,27 @@ contract PPPAntiDumpParamsTest is PPPTestBase {
         _sellExactIn(alice, token, key, pace);
     }
 
-    function testFuzz_DustExit_AtOrBelow100(uint256 bal) public {
+    function testFuzz_NoDustExit_AtOrBelow100(uint256 bal) public {
         bal = bound(bal, 1, 100e18);
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, bal, 0.01 ether);
 
         (,,, bool dust) = _status(token, alice);
-        assertTrue(dust);
-        _sellExactIn(alice, token, key, bal);
-        assertEq(token.balanceOf(alice), 0);
-        assertEq(token.pumpPace(alice), 0);
+        assertFalse(dust);
+        uint256 pace = bal / 30;
+        if (pace == 0) pace = 1;
+        assertEq(token.pumpPaceRemaining(alice), pace < bal ? pace : bal);
+        if (bal > pace) {
+            _expectSellRevert(
+                alice, token, key, bal, abi.encodeWithSelector(PPPToken.DailySellCapExceeded.selector, alice, bal, pace)
+            );
+        }
+        uint256 exitDay = _sellOutDaily(token, key, alice);
+        assertEq(token.balanceOf(alice), 0, "small bag exits fully");
+        // Bags of 30 wei or more exit by day 31. Below 30 tokens but 31 wei or more, pace is 1..29 wei,
+        // so the exit takes balance wei days (e.g. 41 wei takes 41 days). Economically nothing.
+        if (bal >= 30e18 || bal <= 30) assertLe(exitDay, 31, "exits by day 31");
+        assertLe(exitDay, (bal + pace - 1) / pace, "exits in ceil(balance / pace) days");
     }
 
     function test_TransferredTokens_No48hLock_SellAtInheritedPace() public {

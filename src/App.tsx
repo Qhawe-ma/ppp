@@ -528,7 +528,7 @@ function Token({
                   ) : (
                     "window starts on your first sell"
                   )}{" "}
-                  · {st.dustExitAvailable ? "out now" : st.daysLeft > 0n ? "out in " + st.daysLeft.toString() + (st.daysLeft === 1n ? " day" : " days") : "out in 30 days"}
+                  · {st.daysLeft > 0n ? "out in " + st.daysLeft.toString() + (st.daysLeft === 1n ? " day" : " days") : "out in 30 days"}
                 </p>
                 <Stat title="Sold today">
                   {fmtTok(st.soldInWindow)} / {fmtTok(st.pumpPace)}
@@ -538,9 +538,6 @@ function Token({
                   {fmtTok(st.totalBalance)} {c.symbol}
                 </Stat>
                 <Stat title="PPP Exit per day">{fmtTok(st.pumpPace)}</Stat>
-                {st.dustExitAvailable && (
-                  <small className="accent">You hold 100 tokens or less, so you can sell all of it now.</small>
-                )}
               </>
             )}
             <small>Everyone can sell 1/30 of their bag per day. Every bag is out in 30 days.</small>
@@ -1185,7 +1182,6 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
           <li>Splitting across wallets doesn't help. Your sell speed moves with the coins when you send them.</li>
           <li>Coins you receive sell right away, at the sender's pace. No waiting period.</li>
           <li>Sending coins to another wallet is never blocked.</li>
-          <li>Hold 100 tokens or less and you can sell all of it.</li>
           <li>Your daily window resets 24 hours after your first sell.</li>
         </ul>
         <PumpPaceExplainer />

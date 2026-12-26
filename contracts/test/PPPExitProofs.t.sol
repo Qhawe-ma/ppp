@@ -567,7 +567,7 @@ contract PPPExitProofsTest is PPPTestBase {
         h = makeAddr(name);
         deal(address(token), h, amt);
         assertEq(token.pumpPace(h), 0, "starts with 0 pace");
-        assertGt(amt, token.DUST_THRESHOLD());
+        assertGt(amt, 100e18);
     }
 
     function _sellOutDaily(address user, PPPToken token, PoolKey memory key) internal returns (uint256 exitDay) {
@@ -886,7 +886,9 @@ contract PPPExitProofsTest is PPPTestBase {
         assertLe(crumbs, 100e18);
         assertGt(crumbs, 0);
         (,,,,, bool dustOk) = token.getDailySellStatus(alice);
-        assertTrue(dustOk, "own tail crumbs keep the dust full exit");
+        assertFalse(dustOk, "no dust exemption any more");
+        // Crumbs are <= the daily pace (pace stays at 1/30 of the original bag), so they clear in one sell.
+        assertLe(crumbs, token.pumpPace(alice), "final crumbs <= daily pace");
         assertEq(token.pumpPaceRemaining(alice), crumbs);
         _sellExactIn(alice, token, key, crumbs);
         assertEq(token.balanceOf(alice), 0, "crumbs sold in full");
@@ -923,13 +925,16 @@ contract PPPExitProofsTest is PPPTestBase {
         assertEq(token.balanceOf(alice), 0, "crumbs sold in full via router");
     }
 
-    function test_Regression_SmallBoughtBag_StillDustExits() public {
+    function test_Regression_SmallBoughtBag_NoDustExit_ExitsIn30Days() public {
         (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
         _buyExactOut(alice, key, 1_000_000e18, 2 ether);
         _buyExactOut(bob, key, 60e18, 0.1 ether);
-        assertEq(token.pumpPaceRemaining(bob), 60e18, "a bag bought at <= 100 tokens still exits in full");
-        _sellExactIn(bob, token, key, 60e18);
+        assertEq(token.pumpPaceRemaining(bob), 2e18, "a bag bought at <= 100 tokens sells 1/30 a day");
+        _expectSellRevert(bob, token, key, 60e18);
+        uint256 exitDay = _sellOutDaily(bob, token, key);
         assertEq(token.balanceOf(bob), 0);
+        assertGe(exitDay, 30);
+        assertLe(exitDay, 31);
     }
 
     // Crumbs that a holder moves to a fresh wallet are transfer-split dust: they sell at 1/30 a day.
@@ -940,5 +945,138 @@ contract PPPExitProofsTest is PPPTestBase {
         token.transfer(bob, 90e18);
         assertLt(token.pumpPaceRemaining(bob), 90e18, "fresh wallet receiving crumbs cannot dump them");
         _expectSellRevert(bob, token, key, 90e18);
+    }
+
+    // =========================================================================
+    // Refill attack: whale arms a helper, then refills it with 99 tokens over and over on day 1.
+    // =========================================================================
+
+    function _trySell(address user, PPPToken token, PoolKey memory key, uint256 amt) internal returns (bool ok) {
+        if (amt == 0) return false;
+        vm.startPrank(user);
+        token.approve(address(directRouter), amt);
+        try directRouter.swap(
+            key,
+            SwapParams({zeroForOne: false, amountSpecified: -int256(amt), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            user,
+            user
+        ) {
+            ok = true;
+        } catch {
+            ok = false;
+        }
+        vm.stopPrank();
+    }
+
+    function test_RefillAttack_WhaleRefillsHelperWith99_BlockedOnDay1() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        uint256 bag = 1_000_000e18;
+        _buyExactOut(alice, key, bag, 20 ether); // whale
+        address whale = alice;
+        address helper = bob;
+
+        // Arm the helper: it receives > 100 tokens, sells once, then sells down over the next days.
+        vm.prank(whale);
+        token.transfer(helper, 1_000e18);
+        _sellExactIn(helper, token, key, token.pumpPaceRemaining(helper));
+        for (uint256 d = 0; d < 25; d++) {
+            skip(24 hours);
+            uint256 rem = token.pumpPaceRemaining(helper);
+            if (rem > 0) _sellExactIn(helper, token, key, rem);
+        }
+        skip(24 hours);
+        // Helper sells down to a small leftover so each 99-token refill lands in a nearly empty wallet.
+        uint256 hb = token.balanceOf(helper);
+        if (hb > 1e18) {
+            uint256 rem = token.pumpPaceRemaining(helper);
+            uint256 want = hb - 1e18;
+            if (want > rem) want = rem;
+            if (want > 0) _sellExactIn(helper, token, key, want);
+        }
+        skip(24 hours); // fresh window for the attack day
+
+        // Attack day: whale sells its own daily slice, then refills the helper with 99 tokens 200 times.
+        uint256 whaleSold;
+        uint256 helperSold;
+        uint256 wrem = token.pumpPaceRemaining(whale);
+        if (_trySell(whale, token, key, wrem)) whaleSold += wrem;
+
+        uint256 refill = 99e18;
+        for (uint256 i = 0; i < 200; i++) {
+            if (token.balanceOf(whale) < refill) break;
+            vm.prank(whale);
+            token.transfer(helper, refill);
+            uint256 hbal = token.balanceOf(helper);
+            // helper tries to dump everything it holds, then its allowed remainder
+            if (_trySell(helper, token, key, hbal)) {
+                helperSold += hbal;
+            } else {
+                uint256 hrem = token.pumpPaceRemaining(helper);
+                if (_trySell(helper, token, key, hrem)) helperSold += hrem;
+            }
+        }
+        // helper also tries to dump whatever is left at the end
+        uint256 hleft = token.balanceOf(helper);
+        if (_trySell(helper, token, key, hleft)) helperSold += hleft;
+
+        uint256 totalDay1 = whaleSold + helperSold;
+        console2.log("=== Refill attack: 1M whale, 99-token refills ===");
+        console2.log("whaleSoldDay1:", whaleSold);
+        console2.log("helperSoldDay1:", helperSold);
+        console2.log("totalSoldDay1:", totalDay1);
+        console2.log("bagDiv30:", bag / 30);
+        assertLe(totalDay1, bag / 30 + 1e18, "refill attack cannot beat the 1/30 daily limit");
+    }
+
+    // Normal holders of any size exit fully by day 31.
+    function _holderExitDay(uint256 bag) internal returns (uint256 exitDay) {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether);
+        address h = carol;
+        if (bag >= 1e18) {
+            _buyExactOut(h, key, bag, 5 ether);
+        } else {
+            deal(address(token), h, bag); // wei-sized bag (pool buys cannot be that small)
+        }
+        assertEq(token.balanceOf(h), bag);
+        for (uint256 day = 1; day <= 40; day++) {
+            uint256 rem = token.pumpPaceRemaining(h);
+            if (rem > 0) _sellExactIn(h, token, key, rem);
+            if (token.balanceOf(h) == 0) return day;
+            skip(24 hours);
+        }
+        revert("not exited");
+    }
+
+    function test_NoDustRule_Holder_1M_ExitsByDay31() public {
+        assertLe(_holderExitDay(1_000_000e18), 31);
+    }
+
+    function test_NoDustRule_Holder_1000_ExitsByDay31() public {
+        assertLe(_holderExitDay(1_000e18), 31);
+    }
+
+    function test_NoDustRule_Holder_50_ExitsByDay31() public {
+        assertLe(_holderExitDay(50e18), 31);
+    }
+
+    function test_NoDustRule_Holder_1Token_ExitsByDay31() public {
+        assertLe(_holderExitDay(1e18), 31);
+    }
+
+    function test_NoDustRule_Holder_10Wei_ExitsByDay31() public {
+        assertLe(_holderExitDay(10), 31);
+    }
+
+    // Stuck zero-pace wallet holding only a few wei can still sell (1-wei pace floor).
+    function test_ZeroPaceWeiBalance_CanSellWithOneWeiFloor() public {
+        (PPPToken token, PoolKey memory key,) = _launch(0, IPPPHook.CreatorTaxMode.NONE);
+        _buyExactOut(alice, key, 1_000_000e18, 2 ether);
+        address tiny = makeAddr("tinyZero");
+        deal(address(token), tiny, 10);
+        assertEq(token.pumpPaceRemaining(tiny), 1, "1-wei floor");
+        uint256 d = _sellOutDaily(tiny, token, key);
+        assertEq(token.balanceOf(tiny), 0);
+        assertEq(d, 10);
     }
 }

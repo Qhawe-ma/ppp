@@ -131,10 +131,13 @@ contract PumpPaceTest is PPPTestBase {
             }
         }
 
-        // Remainder (< 30 wei) clears immediately on Day 30 via dust exit.
+        // Rounding remainder (< 30 wei) is within the daily pace, so it clears on day 31 (no dust exemption).
         uint256 rem = token.balanceOf(alice);
         assertLt(rem, 30);
         if (rem > 0) {
+            _expectSellRevert(alice, token, key, rem); // day 30 allowance already used
+            skip(24 hours);
+            assertGe(token.pumpPaceRemaining(alice), rem, "remainder <= pace on day 31");
             _sellExactIn(alice, token, key, rem);
         }
         assertEq(token.balanceOf(alice), 0);
@@ -194,11 +197,13 @@ contract PumpPaceTest is PPPTestBase {
             }
         }
 
-        // Day 30 dust exit clears each wallet's rounding remainder (< 100 tokens).
+        // Each wallet's rounding remainder (< 100 tokens) is within its daily pace and clears on day 31.
+        skip(24 hours);
         for (uint256 i = 0; i < 20; i++) {
             uint256 remBal = token.balanceOf(wallets[i]);
-            assertLe(remBal, token.DUST_THRESHOLD());
+            assertLe(remBal, 100e18);
             if (remBal > 0) {
+                assertGe(token.pumpPaceRemaining(wallets[i]), remBal, "remainder <= pace on day 31");
                 _sellExactIn(wallets[i], token, key, remBal);
             }
             assertEq(token.balanceOf(wallets[i]), 0);

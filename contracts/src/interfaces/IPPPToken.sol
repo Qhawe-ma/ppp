@@ -5,7 +5,6 @@ interface IPPPToken {
     function TOTAL_SUPPLY() external view returns (uint256);
     function DAILY_WINDOW() external view returns (uint256);
     function PACE_DAYS() external view returns (uint256);
-    function DUST_THRESHOLD() external view returns (uint256);
     function DEAD() external view returns (address);
 
     function poolManager() external view returns (address);

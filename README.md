@@ -28,7 +28,7 @@ Anyone can then buy and sell the coin on Uniswap, on GMGN, or on the PPP website
 | **100% locked liquidity** | All tokens go into the pool, and liquidity can never be removed. |
 | **PPP Exit** | Every holder can sell **1/30 of their bag per 24 hours**. Every bag, big or small, is fully out in **30 days**. There is no token cap. The 24h window starts at your first sell and resets 24 hours later. |
 | **Sell speed travels with the coins** | When coins move wallet to wallet, a proportional share of the sender's PPP Exit (and of any sells already made in the current window) moves with them. The receiver's finish date becomes a balance-weighted blend of both bags, so the total sell speed across wallets never goes up. Splitting a bag across wallets does not get it out faster. Received coins can be sold right away at the inherited pace. There is **no 48h transfer-in lock**. |
-| **Dust exit** | A wallet holding **100 tokens or fewer** can sell **all of it at once**, outside PPP Exit. |
+| **No dust exemption** | The old 100-token dust exit is removed. Every balance, big or small, sells at its PPP Exit pace (at most 1/30 per 24 hours). Final leftovers still clear by day 30 or 31 because they are no bigger than the daily pace. |
 | **1% swap fee (50/30/20 split)** | Every buy and sell pays a fixed **1% PPP fee in ETH**. PPPFeeVault splits it: **50%** Protocol Treasury, **30%** $PPP Buy & Burn pot, **20%** 24h Community Pump pot. Both pots can only ever buy tokens on Uniswap v4 and burn them to the burn address; neither can be withdrawn as ETH. |
 | **Manual $PPP Buy & Burn** | The 30% pot builds up as ETH. Only the **treasury** can trigger it (executePppBuyAndBurn), whenever it chooses. |
 | **24h Community Pump** | Once every 24 hours, the **treasury** hand-picks one community coin and triggers executeDailyPump. The 20% pot buys that coin and burns it. |
@@ -53,7 +53,7 @@ ppp/                             ← Qhawe-ma/ppp repository root
 ├── contracts/                 ← Solidity smart contracts (Foundry)
 │   ├── src/
 │   │   ├── PPPFactory.sol     ← launches coins, charges the $3 fee, creates the pool, optional Atomic Dev Buy
-│   │   ├── PPPToken.sol       ← the coin: PPP Exit (1/30 of the bag per 24h, 30-day exit, speed travels with transfers), 100-token dust exit
+│   │   ├── PPPToken.sol       ← the coin: PPP Exit (1/30 of the bag per 24h, 30-day exit, speed travels with transfers), no dust exemption
 │   │   ├── PPPHook.sol        ← Uniswap v4 hook: locked LP, 1% fee, creator tax 0-3% / burn
 │   │   ├── PPPFeeVault.sol    ← 50/30/20 fee split; creator claims; treasury-only buy & burn and daily pump
 │   │   ├── interfaces/        ← interfaces used by the contracts
@@ -62,7 +62,7 @@ ppp/                             ← Qhawe-ma/ppp repository root
 │   │   └── DeployMainnet.s.sol← deploys everything to mainnet 4663 and wires it together
 │   ├── test/                  ← 52 tests that run on a live mainnet fork
 │   │   ├── spike/             ← Phase 1 checks of the live Uniswap v4 contracts
-│   │   ├── unit/              ← rules: launch, fees, PPP Exit, dust exit, burn
+│   │   ├── unit/              ← rules: launch, fees, PPP Exit, burn
 │   │   ├── security/          ← bypass attempts, locked LP, access control
 │   │   ├── invariant/         ← random sequences of actions that must never break the rules
 │   │   ├── frontend/          ← checks that the website's swap encoding works on the live router
@@ -242,7 +242,7 @@ The UI is the `Qhawe-ma/ppp` design (dark fintech layout, official PPP logo, exa
 
 - **Explore (`#explore`)**: the 24h Community Pump hero shows the live `dailyPumpPot` and a countdown to `nextPumpTime`. Coins are discovered from `PPPFactory` `TokenLaunched` logs. Market cap and price come from the pool price (`StateView.getSlot0`) x live Chainlink ETH/USD; 24h volume and charts come from Uniswap v4 `Swap` logs. Grid/list toggle, search, and a local watchlist.
 - **Launch (`#launch`)**: name, ticker, image/metadata URL, optional creator tax (**0-3%**) with destination (None / Creator ETH / Auto-Burn for Holders), and an optional **Atomic Dev Buy** (toggle + ETH amount + presets + slippage). It shows the live $3 launch fee from `getLaunchFeeWei()` and calls `launchToken(params)` or `launchToken(params, devBuyEth, minDevTokensOut)`.
-- **Token (`#token/<address>`)**: coin stats, creator tax, Blockscout and GMGN links, a real price / market-cap chart, and a **Buy / Sell** panel. Quotes come from the Uniswap v4 Quoter; swaps go through the UniversalRouter (`V4_SWAP`). Sells need two approvals first: the token to Permit2, then Permit2 to the UniversalRouter. The panel blocks sells above your remaining daily allowance. The **PPP Exit** panel reads `PPPToken.getDailySellStatus()` live (a 6-tuple: total balance, PPP Exit, sold in window, remaining today, window reset time, dust-exit flag) plus `pumpPaceDaysLeft()`, and shows "You can sell X today, resets in HH:MM, out in N days".
+- **Token (`#token/<address>`)**: coin stats, creator tax, Blockscout and GMGN links, a real price / market-cap chart, and a **Buy / Sell** panel. Quotes come from the Uniswap v4 Quoter; swaps go through the UniversalRouter (`V4_SWAP`). Sells need two approvals first: the token to Permit2, then Permit2 to the UniversalRouter. The panel blocks sells above your remaining daily allowance. The **PPP Exit** panel reads `PPPToken.getDailySellStatus()` live (a 6-tuple: total balance, PPP Exit, sold in window, remaining today, window reset time, dust-exit flag which is always false now) plus `pumpPaceDaysLeft()`, and shows "You can sell X today, resets in HH:MM, out in N days".
 - **Profile / Creator fees (`#profile`, `#fees`)**: real ETH balance, holdings with live balances and remaining daily allowance, coins you launched, and claimable creator fees (`PPPFeeVault.creatorBalances(you)`) with a `claimCreatorFees()` button.
 - Every transaction shows its real status and a Blockscout `/tx/...` link.
 

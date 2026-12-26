@@ -309,13 +309,15 @@ contract PPPSecurityTest is PPPTestBase {
 
         uint256 flashAmt = bound(uint256(rawAmt), 1, 50_000_000e18);
 
-        if (flashAmt <= token.DUST_THRESHOLD()) {
-            // Dust-sized flash take+settle round-trip is a harmless no-op (0 net balance, 0 eligible gained)
+        // No dust exemption: the helper takes flashAmt (a pool buy, pace = flashAmt / 30, min 1 wei) and settles
+        // by selling all of it back. That only succeeds when flashAmt fits within that pace.
+        uint256 pace = flashAmt / 30;
+        if (pace == 0) pace = 1;
+        if (flashAmt <= pace) {
             liqHelper.flashTakeAndSettle(Currency.wrap(address(token)), flashAmt);
             assertEq(token.balanceOf(address(liqHelper)), 0);
             assertEq(token.pumpPace(address(liqHelper)), 0);
         } else {
-            // Any flash take+settle > 100 tokens hits 10% cap on settle (100% > 10%) -> MUST REVERT!
             vm.expectRevert();
             liqHelper.flashTakeAndSettle(Currency.wrap(address(token)), flashAmt);
         }

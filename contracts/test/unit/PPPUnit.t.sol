@@ -195,9 +195,21 @@ contract PPPUnitTest is PPPTestBase {
         assertGt(dustBuy, 0);
         assertLe(dustBuy, 100e18);
 
-        // Alice sells 100% in one swap via dust exit
-        _sellExactIn(alice, token, key, dustBuy);
-        assertEq(token.balanceOf(alice), 0);
+        // No dust exemption: Alice can sell only 1/30 of the small bag today
+        uint256 aliceDay1 = token.pumpPaceRemaining(alice);
+        assertEq(aliceDay1, dustBuy / 30);
+        vm.startPrank(alice);
+        token.approve(address(directRouter), dustBuy);
+        vm.expectRevert();
+        directRouter.swap(
+            key,
+            SwapParams({zeroForOne: false, amountSpecified: -int256(dustBuy), sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1}),
+            alice,
+            alice
+        );
+        vm.stopPrank();
+        _sellExactIn(alice, token, key, aliceDay1);
+        assertEq(token.balanceOf(alice), dustBuy - aliceDay1);
 
         // Bob buys > 100 tokens (~656 tokens) -> NOT eligible for dust exit, capped at 10%
         uint256 bobBuy = _buyExactIn(bob, key, 0.000002 ether);

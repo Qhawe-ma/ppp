@@ -251,7 +251,6 @@ function DailyWindow() {
           <p className="ppSub">
             Your first sell starts a 24 hour window. When it fills up, your daily amount resets and you can sell your 1/30 again.
           </p>
-          <p className="ppSub">Bags of 100 tokens or less can always sell everything.</p>
         </div>
       </div>
     </div>

@@ -11,14 +11,14 @@ import {IPPPToken} from "./interfaces/IPPPToken.sol";
 ///         - Wallet-to-wallet transfers are NEVER blocked and move pumpPace + active soldInWindow proportionally to sender balance.
 ///         - Receiving tokens merges pace via balance-weighted daysLeft: (recvBal + X) / ((recvBal*dl_recv + X*dl_in) / (recvBal + X)), clamped to <= recvPace + inPace.
 ///         - No 48h transfer-in lock: received coins sell immediately at their inherited Pump Pace.
-///         - Dust exit: total balance <= 100 tokens can always sell 100% without touching the 24h window.
+///         - No dust exemption: every balance sells at its pace, at most 1/30 per 24h. A pace that rounds to 0 is floored to 1 wei.
+///         - Zero-pace fix: any wallet with balance > 0 and pace 0 starts a fresh 30-day exit on receive, buy or first sell.
 ///         - EIP-1153 bidirectional same-tx transient router pass-through keeps PoolManager and routers at 0 Pump Pace.
 ///         - DEAD (0x...dEaD) and address(0) recipients are excluded from buy registration so hook fee burns create no bag/pace.
 contract PPPToken is ERC20, IPPPToken {
     uint256 public constant TOTAL_SUPPLY = 1_000_000_000e18;
     uint256 public constant DAILY_WINDOW = 86_400; // 24 hours
     uint256 public constant PACE_DAYS = 30; // 1/30 of bought bag per 24h (~30-day linear exit)
-    uint256 public constant DUST_THRESHOLD = 100e18;
     address public constant DEAD = 0x000000000000000000000000000000000000dEaD;
 
     // Sentinel stored in transient sell-originator slot when 2+ distinct users send to the same router before it settles.
@@ -33,8 +33,6 @@ contract PPPToken is ERC20, IPPPToken {
     bytes32 private constant TSLOT_BUY_AMT = keccak256("ppp.token.buyTransitAmt");
     bytes32 private constant TSLOT_BUY_PACE = keccak256("ppp.token.buyTransitPace");
     bytes32 private constant TSLOT_BUY_APPLIED = keccak256("ppp.token.buyTransitApplied");
-    // Dust-exit flags of the sell originator, captured before a full transfer-out clears its state.
-    bytes32 private constant TSLOT_SELL_FLAGS = keccak256("ppp.token.sellTransitFlags");
 
     address public immutable poolManager;
     address public immutable factory;
@@ -42,12 +40,6 @@ contract PPPToken is ERC20, IPPPToken {
 
     // Single 256-bit storage slot per wallet (replaces old SellWindow + 9 LockBuckets = 10 slots).
     // Overflow check: TOTAL_SUPPLY = 1e27 << type(uint104).max (~2.028e31), so pace and soldInWindow always fit without a cap.
-    // windowStart packs two flags in its top bits (unix timestamps stay below 2^40 for ~36,000 years):
-    //   bit 47 SOLD_ABOVE_DUST: this wallet has sold to the pool while its balance was > DUST_THRESHOLD.
-    //   bit 46 RECEIVED_TRANSFER: this wallet received tokens by wallet-to-wallet transfer since its balance was last 0.
-    // Dust full exit (balance <= 100 tokens) is allowed only if SOLD_ABOVE_DUST is set (tail of the wallet's own
-    // exit) or RECEIVED_TRANSFER is clear (tokens it bought itself). Wallets filled only by transfers of <= 100
-    // tokens sell at their inherited pace instead, so splitting a bag into dust wallets cannot exit on day 1.
     struct PaceState {
         uint48 windowStart;
         uint104 pace;
@@ -55,10 +47,6 @@ contract PPPToken is ERC20, IPPPToken {
     }
 
     mapping(address => PaceState) private _paceStates;
-
-    uint48 private constant WINDOW_START_MASK = (uint48(1) << 46) - 1;
-    uint48 private constant FLAG_RECEIVED_TRANSFER = uint48(1) << 46;
-    uint48 private constant FLAG_SOLD_ABOVE_DUST = uint48(1) << 47;
 
     error ZeroAddress();
     error DailySellCapExceeded(address seller, uint256 attempted, uint256 remaining);
@@ -87,8 +75,9 @@ contract PPPToken is ERC20, IPPPToken {
     // -------------------------------------------------------------------------
 
     /// @notice Current Pump Pace (tokens sellable per 24h) for an account. Always 0 when balance is 0.
-    /// @dev Returns the stored pace. A stuck wallet (stored 0, balance > 100) reports 0 here until its first
-    ///      sell, buy or incoming transfer starts its fresh 30-day exit; pumpPaceRemaining already shows that exit.
+    /// @dev Returns the stored pace. A stuck wallet (stored 0, balance > 0) reports 0 here until its first sell,
+    ///      buy or incoming transfer stores its fresh 30-day pace; pumpPaceRemaining and getDailySellStatus
+    ///      already report the pace the sell check will use.
     function pumpPace(address account) public view returns (uint256) {
         if (balanceOf(account) == 0) return 0;
         return _paceStates[account].pace;
@@ -99,15 +88,11 @@ contract PPPToken is ERC20, IPPPToken {
         uint256 bal = balanceOf(account);
         if (bal == 0) return 0;
         PaceState memory st = _paceStates[account];
-        if (_dustFullExitAllowed(bal, st.windowStart)) return bal;
-
         uint256 p = _effectivePace(bal, st.pace);
-        uint256 start = _windowStart(st.windowStart);
-        bool active = start != 0 && block.timestamp < start + DAILY_WINDOW;
+        uint256 start = st.windowStart;
+        bool active = start != 0 && block.timestamp < uint256(start) + DAILY_WINDOW;
         uint256 sold = active ? st.soldInWindow : 0;
         uint256 rem = p > sold ? p - sold : 0;
-        // Sub-30-wei crumbs whose pace rounds to 0 can always leave (economically nothing).
-        if (p == 0 && bal <= DUST_THRESHOLD) rem = bal;
         return rem < bal ? rem : bal;
     }
 
@@ -121,7 +106,7 @@ contract PPPToken is ERC20, IPPPToken {
 
     /// @notice Timestamp when the account's active 24h Pump Pace window resets, or 0 if no window is active.
     function windowResetAt(address account) public view returns (uint256) {
-        uint256 start = _windowStart(_paceStates[account].windowStart);
+        uint256 start = _paceStates[account].windowStart;
         if (start != 0 && block.timestamp < start + DAILY_WINDOW) {
             return start + DAILY_WINDOW;
         }
@@ -147,9 +132,9 @@ contract PPPToken is ERC20, IPPPToken {
 
         PaceState memory st = _paceStates[user];
         userPumpPace = _effectivePace(totalBalance, st.pace);
-        dustExitAvailable = _dustFullExitAllowed(totalBalance, st.windowStart);
+        dustExitAvailable = false; // No dust exemption any more; kept so the 6-tuple ABI stays the same.
 
-        uint256 start = _windowStart(st.windowStart);
+        uint256 start = st.windowStart;
         bool active = start != 0 && block.timestamp < start + DAILY_WINDOW;
         if (active) {
             soldInWindow = st.soldInWindow;
@@ -159,13 +144,8 @@ contract PPPToken is ERC20, IPPPToken {
             windowResetAt_ = 0;
         }
 
-        if (dustExitAvailable) {
-            remainingToday = totalBalance;
-        } else {
-            uint256 capRem = userPumpPace > soldInWindow ? userPumpPace - soldInWindow : 0;
-            if (userPumpPace == 0 && totalBalance <= DUST_THRESHOLD) capRem = totalBalance;
-            remainingToday = capRem < totalBalance ? capRem : totalBalance;
-        }
+        uint256 capRem = userPumpPace > soldInWindow ? userPumpPace - soldInWindow : 0;
+        remainingToday = capRem < totalBalance ? capRem : totalBalance;
     }
 
     // -------------------------------------------------------------------------
@@ -276,8 +256,7 @@ contract PPPToken is ERC20, IPPPToken {
             uint256 fromPreBal = balanceOf(from) - buyForwarded;
             PaceState storage fromSt = _paceStates[from];
             uint256 fromPace = fromSt.pace;
-            uint48 fromFlags = fromSt.windowStart & ~WINDOW_START_MASK;
-            uint256 fromStoredStart = _windowStart(fromSt.windowStart);
+            uint256 fromStoredStart = fromSt.windowStart;
             bool fromActive = fromStoredStart != 0 && block.timestamp < fromStoredStart + DAILY_WINDOW;
             uint256 fromSold = fromActive ? fromSt.soldInWindow : 0;
             uint256 fromStart = fromActive ? fromStoredStart : 0;
@@ -305,7 +284,7 @@ contract PPPToken is ERC20, IPPPToken {
                     fromSt.soldInWindow = uint104(fromSold - deductedSold);
                 } else {
                     fromSt.soldInWindow = 0;
-                    fromSt.windowStart = _withWindowStart(fromSt.windowStart, 0);
+                    fromSt.windowStart = 0;
                 }
             }
 
@@ -313,14 +292,11 @@ contract PPPToken is ERC20, IPPPToken {
                 uint256 toBal = balanceOf(to) + buyForwarded;
                 PaceState storage toSt = _paceStates[to];
                 toSt.pace = uint104(_mergeWeightedDaysLeft(toBal, toSt.pace, normalAmt, movedPace));
-                // Mark as transfer-received (not set for same-tx buy forwarding, which is a pool buy).
-                toSt.windowStart |= FLAG_RECEIVED_TRANSFER;
-
                 if (movedSold > 0) {
                     (uint256 mergedSold, uint256 mergedStart) =
-                        _mergeActiveSold(_windowStart(toSt.windowStart), toSt.soldInWindow, fromStart, movedSold);
+                        _mergeActiveSold(toSt.windowStart, toSt.soldInWindow, fromStart, movedSold);
                     toSt.soldInWindow = uint104(mergedSold);
-                    toSt.windowStart = _withWindowStart(toSt.windowStart, mergedStart);
+                    toSt.windowStart = uint48(mergedStart);
                 }
             }
 
@@ -329,7 +305,6 @@ contract PPPToken is ERC20, IPPPToken {
             uint256 tPace = movedPace;
             uint256 tSold = movedSold;
             uint256 tStart = fromStart;
-            uint48 tFlags = fromFlags;
 
             uint256 fromSellTransit = _tloadUint(TSLOT_SELL_AMT, from);
             if (fromSellTransit > 0 && normalAmt <= fromSellTransit) {
@@ -337,7 +312,6 @@ contract PPPToken is ERC20, IPPPToken {
                 uint256 trPace = _tloadUint(TSLOT_SELL_PACE, from);
                 uint256 trSold = _tloadUint(TSLOT_SELL_SOLD, from);
                 tStart = _tloadUint(TSLOT_SELL_START, from);
-                tFlags = uint48(_tloadUint(TSLOT_SELL_FLAGS, from));
 
                 if (normalAmt == fromSellTransit) {
                     tPace = trPace;
@@ -347,7 +321,6 @@ contract PPPToken is ERC20, IPPPToken {
                     _tstoreUint(TSLOT_SELL_PACE, from, 0);
                     _tstoreUint(TSLOT_SELL_SOLD, from, 0);
                     _tstoreUint(TSLOT_SELL_START, from, 0);
-                    _tstoreUint(TSLOT_SELL_FLAGS, from, 0);
                 } else {
                     tPace = (trPace * normalAmt) / fromSellTransit;
                     tSold = (trSold * normalAmt) / fromSellTransit;
@@ -358,7 +331,7 @@ contract PPPToken is ERC20, IPPPToken {
             }
 
             if (to != DEAD && to.code.length > 0) {
-                _recordSellTransit(to, orig, normalAmt, tPace, tSold, tStart, tFlags);
+                _recordSellTransit(to, orig, normalAmt, tPace, tSold, tStart);
             }
         }
 
@@ -381,22 +354,25 @@ contract PPPToken is ERC20, IPPPToken {
         pure
         returns (uint256 merged)
     {
+        // Zero-pace fix: any balance > 0 that carries 0 pace starts a fresh 30-day exit (balance / 30, min 1 wei).
+        // Empty receiver takes the incoming pace unchanged. Never mint pace here: a tiny slice whose proportional
+        // pace rounded to 0 must stay 0. A zero-pace wallet is initialized by _freshPace on its first sell.
         if (recvBal == 0) return inPace;
         if (inBal == 0) return recvPace;
-        // Zero-pace lock-up fix: a balance above the dust threshold that carries 0 pace used to poison
-        // every later merge (result 0), so the holder could never sell again. Such a balance now starts a
-        // fresh 30-day exit (balance / 30), the slowest normal pace, and merges normally.
-        // Balances <= DUST_THRESHOLD with 0 pace are ignored as before (dust remainders never brick a buyer).
-        if (recvPace == 0 && recvBal > DUST_THRESHOLD) recvPace = recvBal / PACE_DAYS;
-        if (inPace == 0 && inBal > DUST_THRESHOLD) inPace = inBal / PACE_DAYS;
-
         if (recvPace == 0) {
-            // Receiver holds only dust (<= 100 tokens) with 0 pace: adopt the incoming pace.
-            return inPace;
+            // Stuck receiver: its existing balance starts a fresh 30-day exit. No 1-wei floor is stored on
+            // receive (a sub-30-wei balance stays 0 until its first sell applies the floor).
+            recvPace = recvBal / PACE_DAYS;
+            if (recvPace == 0) {
+                if (inPace != 0) return inPace;
+                return inBal <= PACE_DAYS ? 0 : inBal / PACE_DAYS;
+            }
         }
         if (inPace == 0) {
-            // Incoming slice is dust with 0 pace: keep the receiver's pace.
-            return recvPace;
+            // Incoming slice carries no pace. A paced sender's proportional slice rounds to 0 only for slices of
+            // about 30 wei or less, so those never mint pace. A larger zero-pace bag starts a fresh 30-day exit.
+            if (inBal <= PACE_DAYS) return recvPace;
+            inPace = inBal / PACE_DAYS;
         }
 
         // Exact integer ceiling of recvBal^2 / recvPace and inBal^2 / inPace (both >= 1).
@@ -441,17 +417,13 @@ contract PPPToken is ERC20, IPPPToken {
         // Virtual pre-sell state restores the FULL transit slice so partial router sells cannot undercount pace or sold.
         uint256 preSellBal = origBal + transitAmt;
         uint256 checkPace = uint256(origSt.pace) + transitPace;
-        // Stuck wallet (pace 0, balance > 100): starts a fresh 30-day exit on its first sell.
-        if (checkPace == 0 && preSellBal > DUST_THRESHOLD) checkPace = preSellBal / PACE_DAYS;
+        // Stuck wallet (pace 0, balance > 0): starts a fresh 30-day exit on its first sell.
+        checkPace = _freshPace(preSellBal, checkPace);
 
         (uint256 checkSold, uint256 checkStart) =
-            _mergeActiveSold(_windowStart(origSt.windowStart), origSt.soldInWindow, transitStart, transitSold);
+            _mergeActiveSold(origSt.windowStart, origSt.soldInWindow, transitStart, transitSold);
 
-        (uint256 newSold, uint256 newStart, bool isDustExit) =
-            _checkSellCap(
-                orig, value, preSellBal, checkPace, checkSold, checkStart, uint48(_tloadUint(TSLOT_SELL_FLAGS, router))
-            );
-        if (preSellBal > DUST_THRESHOLD && origBal > 0) origSt.windowStart |= FLAG_SOLD_ABOVE_DUST;
+        (uint256 newSold, uint256 newStart) = _checkSellCap(orig, value, checkPace, checkSold, checkStart);
 
         uint256 routerPostBal = balanceOf(router) - value;
 
@@ -475,10 +447,8 @@ contract PPPToken is ERC20, IPPPToken {
             } else {
                 // Keep Pump Pace constant (linear exit; daysLeft merge neutralizes rate shells).
                 origSt.pace = uint104(checkPace);
-                if (!isDustExit) {
-                    origSt.soldInWindow = uint104(newSold);
-                    origSt.windowStart = _withWindowStart(origSt.windowStart, newStart);
-                }
+                origSt.soldInWindow = uint104(newSold);
+                origSt.windowStart = uint48(newStart);
             }
             return;
         }
@@ -491,8 +461,8 @@ contract PPPToken is ERC20, IPPPToken {
             routerSt.soldInWindow = 0;
         }
 
-        if (!isDustExit) {
-            uint256 origStoredStart = _windowStart(origSt.windowStart);
+        {
+            uint256 origStoredStart = origSt.windowStart;
             uint256 origActive = (origStoredStart != 0 && block.timestamp < origStoredStart + DAILY_WINDOW)
                 ? origSt.soldInWindow
                 : 0;
@@ -502,18 +472,18 @@ contract PPPToken is ERC20, IPPPToken {
 
             if (takeOrig > 0 && origBal > 0) {
                 (uint256 oSold, uint256 oStart) =
-                    _mergeActiveSold(_windowStart(origSt.windowStart), origSt.soldInWindow, block.timestamp, takeOrig);
+                    _mergeActiveSold(origSt.windowStart, origSt.soldInWindow, block.timestamp, takeOrig);
                 origSt.soldInWindow = uint104(oSold);
-                origSt.windowStart = _withWindowStart(origSt.windowStart, oStart);
-                // Partial settle does not restore pace; persist the fresh-exit pace for a formerly stuck originator.
-                if (origSt.pace == 0 && origBal > DUST_THRESHOLD) origSt.pace = uint104(origBal / PACE_DAYS);
+                origSt.windowStart = uint48(oStart);
             }
+            // Partial settle does not restore pace; persist the fresh-exit pace for a formerly stuck originator.
+            if (origBal > 0) origSt.pace = uint104(_freshPace(origBal, origSt.pace));
             uint256 takeRouter = value - takeOrig;
             if (takeRouter > 0 && routerPostBal > 0) {
                 (uint256 rSold, uint256 rStart) =
-                    _mergeActiveSold(_windowStart(routerSt.windowStart), routerSt.soldInWindow, block.timestamp, takeRouter);
+                    _mergeActiveSold(routerSt.windowStart, routerSt.soldInWindow, block.timestamp, takeRouter);
                 routerSt.soldInWindow = uint104(rSold);
-                routerSt.windowStart = _withWindowStart(routerSt.windowStart, rStart);
+                routerSt.windowStart = uint48(rStart);
             }
         }
     }
@@ -521,16 +491,12 @@ contract PPPToken is ERC20, IPPPToken {
     function _enforceDirectSell(address seller, uint256 sellAmount, uint256 preSellBal) internal {
         PaceState storage st = _paceStates[seller];
         uint256 p = st.pace;
-        // Stuck wallet (pace 0, balance > 100): starts a fresh 30-day exit on its first sell.
-        if (p == 0 && preSellBal > DUST_THRESHOLD) {
-            p = preSellBal / PACE_DAYS;
-            st.pace = uint104(p);
-        }
+        // Stuck wallet (pace 0, balance > 0): starts a fresh 30-day exit on its first sell.
+        p = _freshPace(preSellBal, p);
+        st.pace = uint104(p);
         uint256 postSellBal = preSellBal - sellAmount;
 
-        (uint256 newSold, uint256 newStart, bool isDustExit) =
-            _checkSellCap(seller, sellAmount, preSellBal, p, st.soldInWindow, _windowStart(st.windowStart), st.windowStart);
-        if (preSellBal > DUST_THRESHOLD) st.windowStart |= FLAG_SOLD_ABOVE_DUST;
+        (uint256 newSold, uint256 newStart) = _checkSellCap(seller, sellAmount, p, st.soldInWindow, st.windowStart);
 
         if (postSellBal == 0) {
             st.windowStart = 0;
@@ -541,33 +507,16 @@ contract PPPToken is ERC20, IPPPToken {
 
         // Linear exit: pumpPace stays constant as you sell (no geometric decay).
         // Rate shells and dust-griefing are both neutralized by balance-weighted daysLeft merge.
-        if (!isDustExit) {
-            st.soldInWindow = uint104(newSold);
-            st.windowStart = _withWindowStart(st.windowStart, newStart);
-        }
+        st.soldInWindow = uint104(newSold);
+        st.windowStart = uint48(newStart);
     }
 
-    function _checkSellCap(
-        address seller,
-        uint256 sellAmount,
-        uint256 preSellBal,
-        uint256 p,
-        uint256 curSold,
-        uint256 curStart,
-        uint48 rawStart
-    ) internal view returns (uint256 newSold, uint256 newStart, bool isDustExit) {
-        // Dust exit: balance <= 100 tokens can sell 100% without touching window state, but only for the tail of
-        // the wallet's own exit (it sold while above 100) or tokens it bought itself (never received by transfer).
-        if (_dustFullExitAllowed(preSellBal, rawStart)) {
-            return (curSold, curStart, true);
-        }
-
-        if (preSellBal <= DUST_THRESHOLD) {
-            // Transfer-split dust: enforce the inherited pace like any other balance.
-            p = _effectivePace(preSellBal, p);
-            if (p == 0) return (curSold, curStart, true); // sub-30-wei crumbs
-        }
-
+    /// @dev Enforce pace per rolling 24h window. No dust exemption: every balance, however small, sells at its pace.
+    function _checkSellCap(address seller, uint256 sellAmount, uint256 p, uint256 curSold, uint256 curStart)
+        internal
+        view
+        returns (uint256 newSold, uint256 newStart)
+    {
         bool active = curStart != 0 && block.timestamp < curStart + DAILY_WINDOW;
         uint256 effectiveSold = active ? curSold : 0;
         uint256 effectiveStart = active ? curStart : block.timestamp;
@@ -578,34 +527,20 @@ contract PPPToken is ERC20, IPPPToken {
             revert DailySellCapExceeded(seller, sellAmount, rem);
         }
 
-        return (attemptedTotal, effectiveStart, false);
+        return (attemptedTotal, effectiveStart);
     }
 
-    // -----------------------------------------------------------------------
-    // Packed windowStart / flag helpers
-    // -----------------------------------------------------------------------
-
-    function _windowStart(uint48 raw) private pure returns (uint256) {
-        return uint256(raw & WINDOW_START_MASK);
+    /// @dev Fresh 30-day pace for a balance: balance / 30, floored to 1 wei when balance > 0 so tiny balances
+    ///      can still be sold and no wallet is ever stuck at pace 0.
+    function _freshPace(uint256 bal, uint256 pace) private pure returns (uint256) {
+        if (pace != 0 || bal == 0) return pace;
+        uint256 fresh = bal / PACE_DAYS;
+        return fresh == 0 ? 1 : fresh;
     }
 
-    /// @dev Replace the timestamp part, keeping the flags.
-    function _withWindowStart(uint48 raw, uint256 start) private pure returns (uint48) {
-        return (raw & ~WINDOW_START_MASK) | (uint48(start) & WINDOW_START_MASK);
-    }
-
-    /// @dev Pace used for sell limits. A balance above 100 tokens with stored pace 0 is a stuck wallet and is
-    ///      treated as starting a fresh 30-day exit (balance / 30). Transfer-split dust with pace 0 likewise.
+    /// @dev Pace used by views and sell limits (see _freshPace).
     function _effectivePace(uint256 bal, uint256 pace) private pure returns (uint256) {
-        if (pace == 0 && bal > DUST_THRESHOLD) return bal / PACE_DAYS;
-        if (pace == 0 && bal != 0) return bal / PACE_DAYS;
-        return pace;
-    }
-
-    function _dustFullExitAllowed(uint256 bal, uint48 raw) private pure returns (bool) {
-        if (bal > DUST_THRESHOLD) return false;
-        if (raw & FLAG_SOLD_ABOVE_DUST != 0) return true;
-        return raw & FLAG_RECEIVED_TRANSFER == 0;
+        return _freshPace(bal, pace);
     }
 
     function _mergeActiveSold(uint256 aStart, uint256 aSold, uint256 bStart, uint256 bSold)
@@ -633,13 +568,11 @@ contract PPPToken is ERC20, IPPPToken {
         uint256 amt,
         uint256 pacePart,
         uint256 soldPart,
-        uint256 startPart,
-        uint48 flagsPart
+        uint256 startPart
     ) internal {
         uint256 curAmt = _tloadUint(TSLOT_SELL_AMT, router);
         if (curAmt == 0) {
             _tstoreAddr(TSLOT_SELL_ORIG, router, orig);
-            _tstoreUint(TSLOT_SELL_FLAGS, router, flagsPart);
             _tstoreUint(TSLOT_SELL_AMT, router, amt);
             _tstoreUint(TSLOT_SELL_PACE, router, pacePart);
             _tstoreUint(TSLOT_SELL_SOLD, router, soldPart);
