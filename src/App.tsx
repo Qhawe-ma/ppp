@@ -688,6 +688,7 @@ function Launch({ connect }: { connect: () => void }) {
       {back}
       <p className="howEyebrow">Launch</p>
       <h1>Launch a coin</h1>
+      <p className="howLead">Built for real communities, not 10-minute rugs. Every holder, dev or buyer, exits at 1/30 a day.</p>
       <p className="howLead">1 billion tokens. Starts at $4,500. Liquidity stays locked.</p>
       <form className="launchLayout" onSubmit={submit}>
         <div className="launchMain">
@@ -1165,7 +1166,9 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
       <p className="howEyebrow">How it works</p>
       <h1>Player Pump Player.</h1>
       <p className="howLead">
-        Launch fair memecoins on Robinhood Chain. Liquidity locks forever, and no one can dump the chart in one clip.
+        Most launchpads are 10-minute PvP casinos, where a dev or whale nukes the chart before a community even
+        exists. PPP is where you launch a coin meant to last, on Robinhood Chain. Every holder, whether a dev, a whale
+        or a small buyer, sells at most 1/30 of their bag a day. No one-candle rugs, and a community gets time to build.
       </p>
 
       <section className="howCard">
@@ -1185,6 +1188,20 @@ function HowItWorks({ coins }: { coins: Coin[] }) {
           <li>Your daily window resets 24 hours after your first sell.</li>
         </ul>
         <PumpPaceExplainer />
+      </section>
+
+      <section className="howCard">
+        <h2>Why some scanners flag PPP coins</h2>
+        <p>
+          Some automated scanners test a coin by simulating a buy and then trying to sell 100% of it in the same block.
+          PPP blocks that on purpose. That does not mean the coin is a honeypot.
+        </p>
+        <ul>
+          <li>Every holder can sell 1/30 of their bag every 24 hours.</li>
+          <li>Wallet-to-wallet transfers are always open.</li>
+          <li>There is no owner and no mint.</li>
+          <li>Liquidity is permanently locked.</li>
+        </ul>
       </section>
 
       <section className="howCard">
